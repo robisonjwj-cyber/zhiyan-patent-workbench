@@ -1,0 +1,10 @@
+node_modules/
+out/
+dist/
+release/
+outputs/
+test-results/
+.local-data/
+*.log
+.env*
+!.env.example

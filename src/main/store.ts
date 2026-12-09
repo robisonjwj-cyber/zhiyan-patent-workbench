@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, writeFile, rename, copyFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile, rename, copyFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { Project, ProjectSummary } from '../shared/types'
@@ -36,18 +36,41 @@ export function validateProject(value: unknown): Project {
 }
 export class ProjectStore {
   private queue: Promise<unknown> = Promise.resolve()
+  private archived = new Set<string>()
   constructor(readonly root: string) {}
   private path(id: string) { if (!/^[a-zA-Z0-9-]{8,64}$/.test(id)) throw new Error('项目 ID 无效'); return join(this.root, id + '.json') }
   async save(value: Project): Promise<Project> {
     const p = validateProject(value); p.updatedAt = new Date().toISOString()
     const file = this.path(p.id)
     const operation = this.queue.catch(() => {}).then(async () => {
+      if (this.archived.has(p.id)) throw new Error('项目已删除，不能用旧编辑重新创建；需要恢复时请导入回收站中的项目文件')
       await mkdir(this.root, { recursive: true })
       const temp = file + '.' + crypto.randomUUID() + '.tmp'
       await writeFile(temp, JSON.stringify(p, null, 2), 'utf8')
       try { await copyFile(file, file + '.bak') } catch (e: any) { if (e.code !== 'ENOENT') throw e }
       await rename(temp, file)
       return p
+    })
+    this.queue = operation
+    return operation
+  }
+  async archive(id: string, trashRoot: string): Promise<string> {
+    const file = this.path(id)
+    const operation = this.queue.catch(() => {}).then(async () => {
+      if (!(await stat(file)).isFile()) throw new Error('项目文件不存在')
+      const destination = join(trashRoot, id + '-' + crypto.randomUUID())
+      await mkdir(destination, { recursive: true })
+      let backupMoved = false
+      try {
+        try { await rename(file + '.bak', join(destination, id + '.json.bak')); backupMoved = true }
+        catch (e: any) { if (e.code !== 'ENOENT') throw e }
+        await rename(file, join(destination, id + '.json'))
+      } catch (error) {
+        if (backupMoved) await rename(join(destination, id + '.json.bak'), file + '.bak')
+        throw error
+      }
+      this.archived.add(id)
+      return destination
     })
     this.queue = operation
     return operation

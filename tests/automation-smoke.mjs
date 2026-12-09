@@ -109,7 +109,7 @@ async function restart() { await normalQuit(); await launch(); normalRestarts++ 
 async function openExisting(id) {
   const items = await page.evaluate(() => window.desktop.listProjects())
   const item = items.find(p => p.id === id); assert(item, 'Saved project must survive process restart')
-  await page.getByRole('button', { name: new RegExp(item.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).click()
+  await page.locator('.project-card-open').filter({ hasText: item.name }).click()
   await page.getByRole('heading', { name: item.name, exact: true }).waitFor()
 }
 async function eventually(check, description, timeout = 30000) {

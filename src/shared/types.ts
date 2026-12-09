@@ -37,6 +37,7 @@ export interface DesktopAPI {
   loadProject(id: string): Promise<Project>
   createProject(name: string, brief: string, demo?: boolean): Promise<Project>
   saveProject(project: Project): Promise<Project>
+  deleteProject(id: string): Promise<{ archivePath: string }>
   importDocuments(id: string): Promise<{ project: Project; warnings: string[] }>
   importDroppedDocuments(id: string, files: File[]): Promise<{ project: Project; warnings: string[] }>
   importFigures(id: string): Promise<Project>

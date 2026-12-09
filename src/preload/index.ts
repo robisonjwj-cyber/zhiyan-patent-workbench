@@ -5,6 +5,7 @@ const api: DesktopAPI = {
   loadProject: id => ipcRenderer.invoke('projects:load', id),
   createProject: (name, brief, demo) => ipcRenderer.invoke('projects:create', name, brief, demo),
   saveProject: project => ipcRenderer.invoke('projects:save', project),
+  deleteProject: id => ipcRenderer.invoke('projects:delete', id),
   importDocuments: id => ipcRenderer.invoke('documents:import', id),
   importDroppedDocuments: (id, files) => {
     const paths = files.map(file => webUtils.getPathForFile(file))

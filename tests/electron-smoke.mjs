@@ -105,7 +105,7 @@ try {
   await page.getByRole('button', { name: '质量检查', exact: true }).click(); await page.screenshot({ path: join(output, '04-review.png') })
   await app.close(); app = undefined
   await launch()
-  await page.getByRole('button', { name: /压力调节装置 · 验证项目/ }).click()
+  await page.locator('.project-card-open').filter({ hasText: '压力调节装置 · 验证项目' }).click()
   await page.getByRole('navigation').getByRole('button', { name: '申请文件', exact: true }).click(); await page.getByRole('button', { name: '说明书摘要', exact: true }).click()
   assert((await page.getByLabel('说明书摘要编辑器').inputValue()).includes('人工修订'))
   await app.evaluate(({ ipcMain }) => {
@@ -117,7 +117,7 @@ try {
   await page.getByRole('button', { name: '全部项目', exact: false }).click()
   assert.notEqual(await page.getByLabel('说明书摘要编辑器').getAttribute('readonly'), null)
   await page.getByRole('heading', { name: '我的专利项目' }).waitFor()
-  await page.getByRole('button', { name: /压力调节装置 · 验证项目/ }).click()
+  await page.locator('.project-card-open').filter({ hasText: '压力调节装置 · 验证项目' }).click()
   await page.getByRole('navigation').getByRole('button', { name: '申请文件', exact: true }).click()
   await page.getByRole('button', { name: '说明书摘要', exact: true }).click()
   assert.equal(await page.getByLabel('说明书摘要编辑器').inputValue(), '保存竞争测试：这段最新正文必须保留。')

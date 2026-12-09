@@ -45,6 +45,7 @@ function setupIPC() {
   register('projects:load', (id: string) => service.loadProject(id))
   register('projects:create', async (name: string, brief: string, demo: boolean) => { idle(); return demo ? store.save(demoProject()) : service.createProject(name, brief) })
   register('projects:save', (p: Project) => service.saveProject(p, false))
+  register('projects:delete', (id: string) => { idle(); return service.deleteProject(id) })
   register('documents:import', async (id: string) => {
     idle(); const input = await dialog.showOpenDialog(window, { title: '导入技术资料', properties: ['openFile', 'multiSelections'], filters: [{ name: '技术资料', extensions: ['pdf', 'docx', 'txt', 'md'] }] })
     return input.canceled ? { project: await store.load(id), warnings: [] } : service.importPaths(id, input.filePaths)

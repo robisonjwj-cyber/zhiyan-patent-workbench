@@ -30,6 +30,13 @@ export class PatentService {
   async listProjects() { return this.store.list() }
   async loadProject(id: string) { return this.store.load(id) }
   async createProject(name = '', brief = '') { this.idle(); return this.save(createProject(name, brief)) }
+  async deleteProject(id: string) {
+    this.idle(); this.reserved = true
+    try {
+      const archivePath = await this.store.archive(id, join(this.options.dataRoot, 'trash'))
+      return { archivePath }
+    } finally { this.reserved = false }
+  }
   async saveProject(value: Project, notify = true) {
     this.idle(); const incoming = validateProject(value); const previous = await this.store.load(incoming.id)
     this.idle()

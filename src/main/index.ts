@@ -85,7 +85,7 @@ function setupIPC() {
   register('settings:models', async () => listModelCapabilities(await settings.get(), await settings.key()))
   register('settings:test', async () => {
     idle(); const controller = new AbortController(); testing = controller
-    try { const s = await settings.get(); const result = await callModel({ ...s, maxTokens: 512 }, await settings.key(), '仅回复：连接成功', controller.signal); return result.text.slice(0, 300) } finally { testing = undefined }
+    try { const s = await settings.get(); const result = await callModel({ ...s, maxTokens: Math.min(s.maxTokens, s.modelMaxOutputTokens || Infinity) }, await settings.key(), '仅回复：连接成功', controller.signal); return result.text.slice(0, 300) } finally { testing = undefined }
   })
   register('model:cancel', () => { testing?.abort(); return service.cancel() })
   register('model:generate', (id: string, task: TaskKind, instructions?: string) => {

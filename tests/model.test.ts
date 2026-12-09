@@ -44,16 +44,17 @@ it.each(['chat', 'responses', 'sse'] as const)('preserves text carried in the sa
   try { await callModel({ ...settings, baseUrl, protocol: protocol === 'responses' ? 'responses' : 'chat' }, 'key', '请求', new AbortController().signal) } catch (e) { error = e }
   expect(error.partialText).toBe('需保留的正文')
 })
-it('sends the configured protocol and returns provider output and usage', async () => {
+it.each(['chat', 'responses'] as const)('sends the configured64000 budget over %s and returns provider output and usage', async protocol => {
   let received: any
   const baseUrl = await serve(async (req, res) => {
     let body = ''; for await (const chunk of req) body += chunk
     received = JSON.parse(body)
     res.setHeader('Content-Type', 'application/json')
-    res.end(JSON.stringify({ choices: [{ message: { content: '一种调度方法。' } }], usage: { prompt_tokens: 14, completion_tokens: 9 } }))
+    res.end(JSON.stringify(protocol === 'chat' ? { choices: [{ message: { content: '一种调度方法。' } }], usage: { prompt_tokens: 14, completion_tokens: 9 } } : { status: 'completed', output: [{ content: [{ type: 'output_text', text: '一种调度方法。' }] }], usage: { input_tokens: 14, output_tokens: 9 } }))
   })
-  const result = await callModel({ ...settings, baseUrl }, 'test-key', '写作请求', new AbortController().signal)
-  expect(received.messages[1].content).toBe('写作请求')
+  const result = await callModel({ ...settings, baseUrl, protocol, maxTokens: 64000 }, 'test-key', '写作请求', new AbortController().signal)
+  expect(protocol === 'chat' ? received.messages[1].content : received.input).toBe('写作请求')
+  expect(protocol === 'chat' ? received.max_completion_tokens : received.max_output_tokens).toBe(64000)
   expect(result.text).toBe('一种调度方法。')
   expect(result.inputTokens).toBe(14)
 })
@@ -92,4 +93,17 @@ it('collects citation URLs from Responses web search without marking them verifi
   })
   const result = await callModel({ ...settings, baseUrl, protocol: 'responses' }, 'key', '请求', new AbortController().signal, undefined, true)
   expect(result.citations[0].url).toBe('https://patents.google.com/patent/CN123A')
+})
+it.each(['chat', 'responses'] as const)('reports the actual budget when %s exhausts output on reasoning before visible text', async protocol => {
+  const baseUrl = await serve((_req, res) => {
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify(protocol === 'chat'
+      ? { choices: [{ finish_reason: 'length', message: { content: '' } }], usage: { completion_tokens: 8192, completion_tokens_details: { reasoning_tokens: 8192 } } }
+      : { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [{ type: 'reasoning', summary: [] }], usage: { output_tokens: 8192, output_tokens_details: { reasoning_tokens: 8192 } } }))
+  })
+  await expect(callModel({ ...settings, baseUrl, protocol, maxTokens: 8192 }, 'key', '请求', new AbortController().signal)).rejects.toThrow(/8192.*推理/)
+})
+it('includes the actual output budget in an empty response error without treating it as success', async () => {
+  const baseUrl = await serve((_req, res) => { res.setHeader('Content-Type', 'application/json'); res.end('{"choices":[{"finish_reason":"stop","message":{"content":""}}]}') })
+  await expect(callModel({ ...settings, baseUrl, maxTokens: 64000 }, 'key', '请求', new AbortController().signal)).rejects.toThrow(/64000/)
 })

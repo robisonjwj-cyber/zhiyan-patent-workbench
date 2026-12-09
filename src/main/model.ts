@@ -37,7 +37,7 @@ export async function callModel(settings: ApiSettings, key: string, prompt: stri
       if (content.type === 'output_text') { result.text += content.text || ''; onText?.(content.text || '') }
       for (const a of content.annotations || []) if (a.type === 'url_citation' && /^https?:\/\//.test(a.url)) result.citations.push({ title: a.title || a.url, url: a.url })
     }
-    if (data.choices?.some((c: any) => c.finish_reason === 'length') || data.status === 'incomplete' || data.type === 'response.incomplete') throw new Error('输出达到模型长度限制，未替换原稿。请提高最大输出 Token 或缩小撰写范围')
+    if (data.choices?.some((c: any) => c.finish_reason === 'length') || data.status === 'incomplete' || data.type === 'response.incomplete') throw new Error(`输出达到模型长度限制（本次请求预算 ${settings.maxTokens} Token）。${result.text.trim() ? '' : '尚未输出正文，额度可能被内部推理消耗。'}未替换原稿，请提高输出预算或缩小本次任务范围`)
   }
   try {
     const response = await fetch(endpointFor(settings.baseUrl, settings.protocol), { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: combined, redirect: 'error' })
@@ -58,7 +58,7 @@ export async function callModel(settings: ApiSettings, key: string, prompt: stri
       finally { await reader.cancel().catch(() => {}); reader.releaseLock() }
       if (!complete) throw new Error('流式响应不完整，未替换原稿，请重试')
     } else consume(await response.json())
-    if (!result.text.trim()) throw new Error('模型未返回文本，请检查模型名称及接口协议')
+    if (!result.text.trim()) throw new Error(`模型未返回正文（本次请求预算 ${settings.maxTokens} Token）。请检查接口响应；推理模型可能将额度用于内部推理，可提高预算、缩小任务或按服务商支持降低推理强度`)
     return result
   } catch (e: any) {
     const message = signal.aborted ? '已取消当前请求，已完成的阶段与原稿均已保留，可继续任务' : timeout.aborted ? `请求超过${settings.requestTimeoutSeconds || 900}秒，可调整超时或继续当前阶段` : String(e?.message || e).split(key).join('[已隐藏密钥]')

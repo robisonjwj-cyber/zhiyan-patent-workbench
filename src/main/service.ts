@@ -134,8 +134,7 @@ export class PatentService {
     }
     const ask = async (stage: string, segments?: SourceSegment[], extra = '', webSearch = false) => {
       latestOutput = ''; const settings = await this.options.settings.get(); const key = await this.options.settings.key()
-      const cap = stage === 'extraction' ? 8192 : stage === 'abstract' || stage === 'titles' ? 4096 : stage === 'analysis' || stage === 'review' ? 12000 : settings.maxTokens
-      const configured = { ...settings, maxTokens: Math.min(settings.maxTokens, settings.modelMaxOutputTokens || Infinity, cap) }
+      const configured = { ...settings, maxTokens: Math.min(settings.maxTokens, settings.modelMaxOutputTokens || Infinity) }
       const requirements = extra || (stage === 'extraction' ? '' : options.instructions || '')
       const prompt = buildWorkflowPrompt(p, stage, segments) + (requirements ? '\n[本次补充要求，遵循证据与阶段输出规则]\n' + requirements : '')
       if (prompt.length > 240000) throw new Error('本阶段事实量超过安全上下文范围，请缩小选中资料或拆分项目；已提取内容均已保存')

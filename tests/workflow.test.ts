@@ -165,3 +165,20 @@ it('does not delete a project during a generation task and rejects stale edits a
   await expect(service.saveProject(stale)).rejects.toThrow()
   expect(await service.listProjects()).toHaveLength(0)
 })
+it.each([
+  { budget: 64000, modelLimit: undefined, expected: 64000 },
+  { budget: 64000, modelLimit: 32768, expected: 32768 },
+  { budget: 2048, modelLimit: undefined, expected: 2048 }
+])('uses the configured $budget output budget in every stage, bounded only by model limit $modelLimit', async ({ budget, modelLimit, expected }) => {
+  const { service: original, project } = await fixture()
+  const requests: { stage: string; budget: number }[] = []
+  const service = new PatentService({ ...original.options,
+    settings: { ...original.options.settings, get: async () => ({ ...await original.options.settings.get(), protocol: 'responses', maxTokens: budget, modelMaxOutputTokens: modelLimit }) },
+    model: async (...args) => { requests.push({ stage: args[2].match(/\[STAGE:([^\]]+)\]/)![1], budget: args[0].maxTokens }); return original.options.model!(...args) }
+  })
+  const job = await service.startWorkflow(project.id, { search: true })
+  expect((await service.waitForTask(job.id)).status).toBe('completed')
+  await service.runTask(project.id, 'titles'); await service.runTask(project.id, 'specification')
+  expect(requests.map(r => r.stage)).toEqual(expect.arrayContaining(['extraction', 'analysis', 'research', 'claims', 'technicalField', 'background', 'content', 'figures', 'embodiments', 'abstract', 'review', 'titles', 'specification']))
+  expect(requests.every(r => r.budget === expected)).toBe(true)
+})

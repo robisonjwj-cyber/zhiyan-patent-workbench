@@ -1,0 +1,18 @@
+{
+  "version": "0.2.2",
+  "date": "2026-12-09",
+  "file": "Zhiyan-Patent-Workbench-0.2.2-x64.exe",
+  "bytes": 132199062,
+  "sha256": "e554ae02dc7fb1f65400a8b228e6473fbfbfeca95ac37e6e69358a9b6adf2048",
+  "unit_integration_tests": 102,
+  "automatic_desktop_assertions": 28,
+  "tested_request_budget": 64000,
+  "all_stages_honor_budget": true,
+  "normal_restarts": 2,
+  "delete_desktop_assertions": 14,
+  "build": "passed",
+  "typecheck": "passed",
+  "packaged_source_match": "passed",
+  "user_api_calls": 0,
+  "portable_startup": "passed"
+}

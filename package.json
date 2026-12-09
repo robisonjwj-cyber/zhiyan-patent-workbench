@@ -1,0 +1,68 @@
+{
+  "name": "zhiyan-patent-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "description": "知研 · 本地专利写作工作台",
+  "author": "Local Patent Workbench",
+  "license": "UNLICENSED",
+  "main": "./out/main/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "start": "electron-vite preview",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "smoke": "node tests/electron-smoke.mjs",
+    "package": "npm run build && electron-builder --win portable --x64",
+    "postinstall": "node node_modules/electron/install.js"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "1.89.0",
+    "react-markdown": "10.1.0",
+    "mammoth": "1.13.1",
+    "pdf-parse": "2.4.5",
+    "docx": "9.16.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "electron": "45.6.2",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
+    "playwright": "1.65.2",
+    "jszip": "3.10.2"
+  },
+  "build": {
+    "appId": "local.zhiyan.patent",
+    "productName": "知研专利工作台",
+    "artifactName": "Zhiyan-Patent-Workbench-${version}-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "requestExecutionLevel": "user"
+    },
+    "asarUnpack": [
+      "node_modules/@napi-rs/**/*",
+      "node_modules/pdfjs-dist/**/*"
+    ],
+    "electronDist": "node_modules/electron/dist"
+  }
+}

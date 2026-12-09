@@ -1,0 +1,23 @@
+import { useState } from 'react'
+import { ShieldCheck, Radio, Loader2, Trash2, Save } from 'lucide-react'
+import type { ApiSettings } from '../../shared/types'
+import { Modal } from './components'
+export function ModelSettings({ settings, onClose, onSaved, onError }: { settings: ApiSettings | null; onClose: () => void; onSaved: (s: ApiSettings) => void; onError: (e: unknown) => void }) {
+  const [baseUrl, setBaseUrl] = useState(settings?.baseUrl || 'https://api.openai.com/v1')
+  const [protocol, setProtocol] = useState<'chat' | 'responses'>(settings?.protocol || 'responses')
+  const [model, setModel] = useState(settings?.model || ''); const [key, setKey] = useState(''); const [maxTokens, setMaxTokens] = useState(settings?.maxTokens || 8192)
+  const [pending, setPending] = useState(false); const [message, setMessage] = useState(''); const [error, setError] = useState(false); const [hasKey, setHasKey] = useState(!!settings?.hasKey)
+  const [tokenParameter, setTokenParameter] = useState<'max_tokens' | 'max_completion_tokens'>(settings?.tokenParameter || 'max_completion_tokens')
+  const [streaming, setStreaming] = useState(settings?.streaming !== false)
+  async function save(test = false, clearKey = false) {
+    setPending(true); setMessage(''); setError(false)
+    try {
+      const saved = await window.desktop.saveSettings({ baseUrl, protocol, model, maxTokens, apiKey: key, clearKey, tokenParameter, streaming })
+      setKey(''); setHasKey(saved.hasKey); onSaved(saved)
+      setMessage(test ? '正在测试连接…' : clearKey ? '已移除密钥' : '配置已保存，密钥已加密存储')
+      if (test) setMessage('连接正常：' + await window.desktop.testConnection())
+    } catch (e: any) { setError(true); setMessage(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')) }
+    finally { setPending(false) }
+  }
+  return <Modal title="模型与 API 设置" subtitle="使用你自己的服务商账号，模型请求从本机发出。" onClose={() => { if (!pending) onClose() }}><form onSubmit={e => { e.preventDefault(); save() }}><fieldset disabled={pending} className="settings-fields"><label>API Base URL<input aria-label="API地址" type="url" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" required /><small>填写供应商提供的完整地址，可包含 /v1。</small></label><div className="form-row"><label>接口协议<select aria-label="接口协议" value={protocol} onChange={e => setProtocol(e.target.value as any)}><option value="responses">Responses</option><option value="chat">Chat Completions 兼容接口</option></select></label><label>最大输出 Token<input aria-label="最大输出Token" type="number" min={512} max={64000} value={maxTokens} onChange={e => setMaxTokens(Number(e.target.value))} required /></label></div><label>模型名称<input aria-label="模型名称" value={model} onChange={e => setModel(e.target.value)} placeholder="填写服务商实际提供的 model ID" required maxLength={200} /></label><label>API Key<span className={`tag ${hasKey ? 'green' : ''}`}>{hasKey ? '已加密保存' : '尚未设置'}</span><input aria-label="API密钥" type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} placeholder={hasKey ? '留空保留现有密钥，输入新值可替换' : '粘贴你的 API Key'} maxLength={3000} /></label><div className="settings-info"><ShieldCheck size={19} /><p>密钥通过当前 Windows 用户的系统安全存储加密，不写入项目备份。使用云端 API 时，所选技术资料会发送至该地址。</p></div>{protocol === 'responses' && <p className="muted">联网检索要求服务商与模型支持 web_search；不支持时可手动添加对比文献。</p>}<details className="compatibility-options"><summary>接口兼容选项</summary><div className="form-row">{protocol === 'chat' && <label>输出长度参数<select aria-label="输出长度参数" value={tokenParameter} onChange={e => setTokenParameter(e.target.value as any)}><option value="max_completion_tokens">max_completion_tokens</option><option value="max_tokens">max_tokens（部分兼容服务商）</option></select></label>}<label className="inline-checkbox"><input type="checkbox" checked={streaming} onChange={e => setStreaming(e.target.checked)} />使用流式响应</label></div><p className="muted">服务商提示不支持参数时，可切换长度参数或关闭流式响应后重试。</p></details></fieldset>{message && <div className={`connection-result ${error ? 'failed' : ''}`} role={error ? 'alert' : 'status'}>{pending ? <Loader2 className="spin" size={16} /> : <Radio size={16} />}{message}</div>}<div className="settings-footer">{hasKey && <button className="text-button danger" type="button" disabled={pending} onClick={() => save(false, true)}><Trash2 size={14} />移除密钥</button>}<div className="button-row"><button type="button" className="button secondary" disabled={pending || !model || (!hasKey && !key)} onClick={() => save(true)}>{pending ? <Loader2 className="spin" size={15} /> : <Radio size={15} />}保存并测试</button><button className="button primary" type="submit" disabled={pending}><Save size={15} />保存配置</button></div></div></form></Modal>
+}

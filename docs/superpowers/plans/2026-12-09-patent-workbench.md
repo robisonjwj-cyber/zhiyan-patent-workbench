@@ -23,32 +23,32 @@
 
 Files: src/shared/types.ts, src/core/project.ts, src/core/checks.ts, src/main/store.ts; tests/core.test.ts, tests/store.test.ts.
 
-- [ ] Write tests for unconfirmed facts blocking draft generation, empty abstracts failing, invalid prior references, atomic project recovery and invalid project IDs.
-- [ ] Run `npm test` and observe missing implementation failures.
-- [ ] Implement `createProject(name, brief): Project`, `checkProject(project): Finding[]`, `assertDraftReady(project): void`, `ProjectStore.save/load/list`.
-- [ ] Verify test behavior and commit this deliverable.
+- [x] Write tests for unconfirmed facts blocking draft generation, empty abstracts failing, invalid prior references, atomic project recovery and invalid project IDs.
+- [x] Run `npm test` and observe missing implementation failures.
+- [x] Implement `createProject(name, brief): Project`, `checkProject(project): Finding[]`, `assertDraftReady(project): void`, `ProjectStore.save/load/list`.
+- [x] Verify test behavior and commit this deliverable.
 
 ## Task 2: Model workflow, imports and export
 
 Files: src/main/model.ts, src/main/documents.ts, src/main/export.ts, src/core/prompts.ts; tests/model.test.ts, tests/export.test.ts.
 
-- [ ] Test local HTTP request payload, response parsing, HTTP rejection and cancellation, invalid fact references, Word paragraphs and figure inclusion.
-- [ ] Observe red, implement `callModel(settings, key, prompt, signal)`, fact parsing, structured prompts, document extraction and editable Word export.
-- [ ] Run the focused tests, retain useful integration fixtures and commit.
+- [x] Test local HTTP request payload, response parsing, HTTP rejection and cancellation, invalid fact references, Word paragraphs and figure inclusion.
+- [x] Observe red, implement `callModel(settings, key, prompt, signal)`, fact parsing, structured prompts, document extraction and editable Word export.
+- [x] Run the focused tests, retain useful integration fixtures and commit.
 
 ## Task 3: Desktop workbench
 
 Files: src/main/index.ts, src/main/settings.ts, src/preload/index.ts, src/renderer/src/*, electron.vite.config.ts.
 
-- [ ] Add Electron smoke workflow for project creation, input editing, fact confirmation, manual draft save, export and reopening.
-- [ ] Implement typed IPC with sender validation, encrypted key storage, cancellation, per-project generation updates and renderer views.
-- [ ] Run typecheck and real Electron smoke workflow. Inspect desktop screenshots and correct usability defects.
+- [x] Add Electron smoke workflow for project creation, input editing, fact confirmation, manual draft save, export and reopening.
+- [x] Implement typed IPC with sender validation, encrypted key storage, cancellation, per-project generation updates and renderer views.
+- [x] Run typecheck and real Electron smoke workflow. Inspect desktop screenshots and correct usability defects.
 
 ## Task 4: Review, package and delivery
 
 Files: README.md, tests/electron-smoke.mjs, electron-builder config, docs/verification.md.
 
-- [ ] Review security boundaries, state persistence, error paths and spec coverage; repair important findings.
-- [ ] Run `npm test`, `npm run typecheck`, `npm run build` and Electron smoke.
-- [ ] Build Windows distribution, run the packaged executable in an isolated test profile and verify the output artifacts.
-- [ ] Record verification, commit source, deliver executable path and API setup instructions.
+- [x] Review security boundaries, state persistence, error paths and spec coverage; repair important findings.
+- [x] Run `npm test`, `npm run typecheck`, `npm run build` and Electron smoke.
+- [x] Build Windows distribution, run the packaged executable in an isolated test profile and verify the output artifacts.
+- [x] Record verification, commit source, deliver executable path and API setup instructions.

@@ -10,6 +10,7 @@ import { McpPanel } from './mcp-panel'
 
 type View = 'overview' | 'materials' | 'references' | 'drafts' | 'review'
 const views = [{ id: 'overview', text: '项目概览', icon: LayoutDashboard }, { id: 'materials', text: '技术资料', icon: BookOpen }, { id: 'references', text: '现有技术', icon: Search }, { id: 'drafts', text: '申请文件', icon: FileText }, { id: 'review', text: '质量检查', icon: FileCheck2 }] as const
+const conflictMessage = '检测到项目版本冲突，自动保存已暂停；尚未保存的修改仍保留在界面中。'
 export default function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [project, setProject] = useState<Project | null>(null)
@@ -28,6 +29,7 @@ export default function App() {
   const [progress, setProgress] = useState(''); const [dirty, setDirty] = useState(false)
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null)
   const current = useRef<Project | null>(null); const version = useRef(0)
+  const remoteRead = useRef(0)
   const busyRef = useRef(false)
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve()); const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -37,16 +39,19 @@ export default function App() {
   function unlock() { busyRef.current = false; setBusy(false) }
   async function refresh() { const items = await window.desktop.listProjects(); setProjects(items) }
   useEffect(() => { refresh().catch(fail); window.desktop.getSettings().then(setSettings).catch(fail); return window.desktop.onProgress(p => setProgress(t => t + p.text)) }, [])
-  function replace(p: Project | null) { if (p?.id !== current.current?.id) { setImportResults([]); if (p?.workflow?.job.status !== 'running') setJob(null) } if (p?.workflow?.job.status === 'running') { busyRef.current = true; setBusy(true) }; clearTimeout(saveTimer.current); version.current++; current.current = p; if (p) stamps.current.set(p.id, p.updatedAt); setProject(p); dirtyRef.current = false; setDirty(false); conflictRef.current = false; setConflict(false) }
-  function markConflict() { clearTimeout(saveTimer.current); conflictRef.current = true; setConflict(true); toast('项目存在外部更新或保存失败，自动保存已暂停；本地修改仍保留。', true) }
+  function replace(p: Project | null) { if (p?.id !== current.current?.id) { setImportResults([]); if (p?.workflow?.job.status !== 'running') setJob(null) } if (p?.workflow?.job.status === 'running') { busyRef.current = true; setBusy(true) }; clearTimeout(saveTimer.current); remoteRead.current++; version.current++; current.current = p; if (p) stamps.current.set(p.id, p.updatedAt); setProject(p); dirtyRef.current = false; setDirty(false); conflictRef.current = false; setConflict(false); setNotice(previous => previous?.text === conflictMessage ? null : previous) }
+  function markConflict() { clearTimeout(saveTimer.current); conflictRef.current = true; setConflict(true); toast(conflictMessage, true) }
+  function applyRemote(p: Project, read: number) {
+    if (current.current?.id !== p.id || read !== remoteRead.current || p.updatedAt === stamps.current.get(p.id)) return
+    if (dirtyRef.current || conflictRef.current) { if (!conflictRef.current) markConflict(); return }
+    replace(p)
+  }
   useEffect(() => window.desktop.onProjectChanged(id => {
     if (current.current?.id !== id) { refresh().catch(fail); return }
     void saveQueue.current.catch(() => {}).then(async () => {
-      const revision = version.current
+      const read = ++remoteRead.current
       const fresh = await window.desktop.loadProject(id)
-      if (current.current?.id !== id || fresh.updatedAt === stamps.current.get(id)) return
-      if (dirtyRef.current || revision !== version.current) { markConflict(); return }
-      replace(fresh); await refresh()
+      applyRemote(fresh, read); await refresh()
     }).catch(fail)
   }), [])
   useEffect(() => {
@@ -59,10 +64,13 @@ export default function App() {
     let stopped = false; let timer: ReturnType<typeof setTimeout>
     async function poll() {
       try {
+        await saveQueue.current.catch(() => {})
+        if (stopped) return
+        const read = ++remoteRead.current
         const [status, fresh] = await Promise.all([window.desktop.getTask(job!.id), window.desktop.loadProject(job!.projectId)])
         if (stopped) return
         setJob(status)
-        if (current.current?.id === fresh.id && !dirtyRef.current) replace(fresh)
+        applyRemote(fresh, read)
         if (status.status !== 'running') { unlock(); setTask(null); await refresh(); if (status.status === 'failed') toast(status.error || status.message, true); else toast(status.status === 'completed' ? '自动初稿已保存，请复核事实与待确认清单' : '任务已暂停，已保存阶段可续跑'); return }
       } catch (e) { if (!stopped) fail(e) }
       if (!stopped) timer = setTimeout(poll, 1200)
@@ -89,6 +97,7 @@ export default function App() {
         const saved = await window.desktop.saveProject(snapshot)
         stamps.current.set(saved.id, saved.updatedAt)
         if (current.current?.id === saved.id) {
+          remoteRead.current++
           if (version.current === revision) { current.current = saved; setProject(saved); dirtyRef.current = false; setDirty(false) }
           else { current.current = { ...current.current, updatedAt: saved.updatedAt }; setProject(current.current) }
         }
@@ -156,7 +165,7 @@ export default function App() {
       <div className="sidebar-label">工作空间</div>
       <button className={`nav-item ${!project ? 'active' : ''}`} disabled={busy} onClick={home}><LayoutDashboard size={18} />全部项目<span className="nav-count">{projects.length}</span></button>
       {project && <><div className="sidebar-label project-label">当前项目<span className="local-dot" /></div><div className="sidebar-project">{project.name}</div><nav>{views.map(v => <button key={v.id} className={`nav-item ${view === v.id ? 'active' : ''}`} onClick={() => setView(v.id)}><v.icon size={17} />{v.text}{v.id === 'review' && errors > 0 && <span className="nav-count">{errors}</span>}</button>)}</nav></>}
-      <div className="sidebar-bottom"><button className="local-card" onClick={() => window.desktop.openDataFolder().catch(fail)} title="打开本地数据目录"><HardDrive size={19} /><div><strong>本地工作空间</strong><span>资料与版本保存在这台电脑</span></div></button><button className="nav-item" disabled={busy} onClick={() => setShowSettings(true)}><Settings2 size={18} />模型与 API 设置<span className={`status-dot ${settings?.hasKey ? 'ready' : ''}`} /></button><button className="nav-item" onClick={() => setShowMcp(true)}><ShieldCheck size={18} />本机 MCP 接入</button><div className="sidebar-version">知研专利工作台 <span>v0.2.2</span></div></div>
+      <div className="sidebar-bottom"><button className="local-card" onClick={() => window.desktop.openDataFolder().catch(fail)} title="打开本地数据目录"><HardDrive size={19} /><div><strong>本地工作空间</strong><span>资料与版本保存在这台电脑</span></div></button><button className="nav-item" disabled={busy} onClick={() => setShowSettings(true)}><Settings2 size={18} />模型与 API 设置<span className={`status-dot ${settings?.hasKey ? 'ready' : ''}`} /></button><button className="nav-item" onClick={() => setShowMcp(true)}><ShieldCheck size={18} />本机 MCP 接入</button><div className="sidebar-version">知研专利工作台 <span>v0.2.3</span></div></div>
     </aside>
     <main className="main-shell">
       <header className="topbar"><div className="breadcrumb"><span>我的工作空间</span><ChevronRight size={14} /><strong>{project ? views.find(v => v.id === view)?.text : '全部项目'}</strong></div><div className="topbar-right">{project && <span className={`save-status ${dirty ? 'pending' : ''}`}><span className="status-dot ready" />{dirty ? '正在保存…' : '已保存到本机'}</span>}<button className="model-pill" disabled={busy} onClick={() => setShowSettings(true)}><Sparkles size={14} />{settings?.hasKey && settings.model ? settings.model : '配置 AI 模型'}<Settings2 size={13} /></button><span className="avatar">研</span></div></header>

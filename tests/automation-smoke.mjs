@@ -207,11 +207,22 @@ try {
   await nav('申请文件').click(); await page.getByLabel('权利要求书编辑器').fill('1. 旧版人工权利要求稿，应保留在历史版本中。'); await saved()
   await nav('项目概览').click(); await page.getByLabel('自动成稿要求').fill('保留压力反馈术语，明确未开展实验')
   holdBackground = true
+  await app.evaluate(({ ipcMain }) => {
+    const original = ipcMain._invokeHandlers.get('projects:load'); let count = 0
+    ipcMain.removeHandler('projects:load')
+    ipcMain.handle('projects:load', async (...args) => {
+      const snapshot = await original(...args)
+      await new Promise(resolve => setTimeout(resolve, ++count % 2 ? 40 : 240))
+      return snapshot
+    })
+  })
   await page.getByRole('button', { name: '自动生成专利初稿', exact: true }).click()
   await eventually(() => backgroundReached, 'background streaming stage reached')
   await page.locator('.workflow-status').getByRole('button', { name: '暂停任务', exact: true }).click()
   await eventually(async () => (await project()).workflow?.job.status === 'paused', 'automatic task paused')
   holdBackground = false; releaseBackground(); await settled()
+  assert.equal(await page.locator('.conflict-banner').count(), 0, 'Delayed own background updates must not cause a false save conflict')
+  assertions.push('delayed-background-refreshes-do-not-falsely-conflict')
   p = await project(); assert(p.workflow.completedSteps.includes('claims')); assert(p.workflow.pendingOutput?.text.includes('未完成')); assert(p.history.some(h => h.text.includes('旧版人工权利要求稿')))
   const claimsCallsAtPause = calls.filter(c => c.stage === 'claims').length
   const pausedProjectId = p.id

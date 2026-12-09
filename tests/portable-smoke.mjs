@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 const probe = createServer(); await new Promise(r => probe.listen(0, '127.0.0.1', r)); const port = probe.address().port; await new Promise(r => probe.close(r))
 const profile = await mkdtemp(join(tmpdir(), 'zhiyan-portable-'))
 const output = resolve('outputs/desktop-smoke'); await mkdir(output, { recursive: true })
-const executable = resolve('release/Zhiyan-Patent-Workbench-0.1.1-x64.exe')
+const version = JSON.parse(await readFile(resolve('package.json'), 'utf8')).version
+const executable = resolve(`release/Zhiyan-Patent-Workbench-${version}-x64.exe`)
 const env = { ...process.env, ZHIYAN_DATA_DIR: profile }; delete env.ELECTRON_RUN_AS_NODE
 const child = spawn(executable, [`--remote-debugging-port=${port}`], { env, windowsHide: true, stdio: 'pipe' })
 let stderr = ''; child.stderr.on('data', c => stderr = (stderr + c).slice(-3000))

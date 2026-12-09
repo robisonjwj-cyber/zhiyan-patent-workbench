@@ -4,15 +4,15 @@ import { safeStorage } from 'electron'
 import { z } from 'zod'
 import type { ApiSettings, SettingsInput } from '../shared/types'
 import { endpointFor } from './model'
-const defaults: ApiSettings = { baseUrl: 'https://api.openai.com/v1', model: '', protocol: 'responses', maxTokens: 8192, hasKey: false }
-const settingsSchema = z.object({ baseUrl: z.string().max(2000), model: z.string().max(200), protocol: z.enum(['chat', 'responses']), maxTokens: z.number().int().min(512).max(64000), tokenParameter: z.enum(['max_tokens', 'max_completion_tokens']).optional(), streaming: z.boolean().optional(), encryptedKey: z.string().optional() })
+const defaults: ApiSettings = { baseUrl: 'https://api.openai.com/v1', model: '', protocol: 'responses', maxTokens: 32768, hasKey: false, requestTimeoutSeconds: 900 }
+const settingsSchema = z.object({ baseUrl: z.string().max(2000), model: z.string().max(200), protocol: z.enum(['chat', 'responses']), maxTokens: z.number().int().min(512).max(1048576), tokenParameter: z.enum(['max_tokens', 'max_completion_tokens']).optional(), streaming: z.boolean().optional(), requestTimeoutSeconds: z.number().int().min(60).max(3600).optional(), modelMaxOutputTokens: z.number().int().positive().optional(), contextWindow: z.number().int().positive().optional(), encryptedKey: z.string().optional() })
 export class SettingsStore {
   constructor(private file: string) {}
   private async read() {
     try { return settingsSchema.parse(JSON.parse(await readFile(this.file, 'utf8'))) }
     catch (e: any) { if (e.code === 'ENOENT') return { ...defaults, encryptedKey: undefined }; throw new Error('模型配置文件无法读取，请检查本地数据目录中的 settings.json') }
   }
-  async get(): Promise<ApiSettings> { const s = await this.read(); return { baseUrl: s.baseUrl, model: s.model, protocol: s.protocol, maxTokens: s.maxTokens, hasKey: !!s.encryptedKey, tokenParameter: 'tokenParameter' in s ? s.tokenParameter : undefined, streaming: 'streaming' in s ? s.streaming : undefined } }
+  async get(): Promise<ApiSettings> { const s = await this.read(); const { encryptedKey, ...publicSettings } = s; return { ...publicSettings, hasKey: !!encryptedKey } }
   async key(): Promise<string> {
     const s = await this.read()
     if (!s.encryptedKey) return ''

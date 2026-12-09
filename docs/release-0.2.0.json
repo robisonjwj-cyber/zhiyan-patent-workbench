@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "date": "2026-12-09",
+  "file": "Zhiyan-Patent-Workbench-0.2.0-x64.exe",
+  "bytes": 132199098,
+  "sha256": "386ca3c3579daee6e01d3c8b1a839dac31706ec5d809309ff8280e04b056faa9",
+  "unit_integration_tests": 91,
+  "packaged_desktop_assertions": 27,
+  "normal_restarts": 2,
+  "manual_workflow": "passed",
+  "build": "passed",
+  "typecheck": "passed",
+  "portable_startup": "passed",
+  "packaged_source_match": "passed",
+  "user_api_calls": 0,
+  "skill": "patent-disclosure-skill 4.1.0 MIT"
+}

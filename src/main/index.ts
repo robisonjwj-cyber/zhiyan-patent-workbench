@@ -1,24 +1,29 @@
 import { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeImage } from 'electron'
 import { join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { readFile, writeFile, mkdir, copyFile, stat } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { ProjectStore, validateProject } from './store'
 import { SettingsStore } from './settings'
-import { createProject, uid, parseFacts, recordDraft } from '../core/project'
-import { buildPrompt } from '../core/prompts'
-import { callModel } from './model'
-import { extractDocument } from './documents'
+import { createProject, uid } from '../core/project'
+import { checkProject } from '../core/checks'
+import { getSkillInfo } from '../core/workflow-prompts'
+import { callModel, listModelCapabilities } from './model'
 import { buildDocx } from './export'
-import type { Project, TaskKind, SettingsInput, DraftKind } from '../shared/types'
+import { PatentService } from './service'
+import { McpController } from './mcp'
+import type { Project, TaskKind, SettingsInput, WorkflowOptions } from '../shared/types'
 
 const directory = fileURLToPath(new URL('.', import.meta.url))
 if (process.env.ZHIYAN_DATA_DIR) app.setPath('userData', process.env.ZHIYAN_DATA_DIR)
 let window: BrowserWindow
-let active: AbortController | undefined
 let store: ProjectStore
 let settings: SettingsStore
-const idle = () => { if (active) throw new Error('任务正在进行，请等待完成或先取消') }
+let service: PatentService
+let mcp: McpController
+let testing: AbortController | undefined
+let quitting = false
+const idle = () => { if (service.isBusy() || testing) throw new Error('任务正在进行，请等待完成或暂停后再修改') }
 const safeName = (name: string) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 100)
 function register(name: string, handler: (...args: any[]) => any) {
   ipcMain.handle(name, async (event, ...args) => {
@@ -36,84 +41,84 @@ function demoProject() {
   return p
 }
 function setupIPC() {
-  register('projects:list', () => store.list())
-  register('projects:load', (id: string) => store.load(id))
-  register('projects:create', async (name: string, brief: string, demo: boolean) => { idle(); return store.save(demo ? demoProject() : createProject(name, brief)) })
-  register('projects:save', async (value: Project) => {
-    idle(); const incoming = validateProject(value); const previous = await store.load(incoming.id)
-    const texts = { ...incoming.drafts }; incoming.drafts = previous.drafts; incoming.history = previous.history; incoming.runs = previous.runs; incoming.draftContexts = previous.draftContexts
-    for (const kind of ['claims', 'specification', 'abstract'] as DraftKind[]) if (incoming.drafts[kind] !== texts[kind]) recordDraft(incoming, kind, texts[kind], '编辑前版本')
-    return store.save(incoming)
-  })
+  register('projects:list', () => service.listProjects())
+  register('projects:load', (id: string) => service.loadProject(id))
+  register('projects:create', async (name: string, brief: string, demo: boolean) => { idle(); return demo ? store.save(demoProject()) : service.createProject(name, brief) })
+  register('projects:save', (p: Project) => service.saveProject(p, false))
   register('documents:import', async (id: string) => {
-    idle(); const selected = await dialog.showOpenDialog(window, { title: '导入技术资料', properties: ['openFile', 'multiSelections'], filters: [{ name: '技术资料', extensions: ['pdf', 'docx', 'txt', 'md'] }] })
-    const p = await store.load(id); const warnings: string[] = []
-    for (const path of selected.filePaths) {
-      try {
-        if ((await stat(path)).size > 25 * 1024 * 1024) throw new Error('文件超过25 MB')
-        const doc = await extractDocument(basename(path), await readFile(path))
-        if (p.documents.some(d => d.hash === doc.hash)) { warnings.push(`${doc.name}：内容重复，已跳过`); continue }
-        const root = join(app.getPath('userData'), 'originals', p.id); await mkdir(root, { recursive: true })
-        await copyFile(path, join(root, doc.id + '-' + safeName(doc.name))); p.documents.push(doc)
-      } catch (e: any) { warnings.push(`${basename(path)}：${e.message}`) }
-    }
-    return { project: await store.save(p), warnings }
+    idle(); const input = await dialog.showOpenDialog(window, { title: '导入技术资料', properties: ['openFile', 'multiSelections'], filters: [{ name: '技术资料', extensions: ['pdf', 'docx', 'txt', 'md'] }] })
+    return input.canceled ? { project: await store.load(id), warnings: [] } : service.importPaths(id, input.filePaths)
   })
+  register('documents:drop', (id: string, paths: string[]) => service.importPaths(id, paths))
   register('figures:import', async (id: string) => {
-    idle(); const selected = await dialog.showOpenDialog(window, { title: '导入附图', properties: ['openFile', 'multiSelections'], filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg'] }] })
+    idle(); const input = await dialog.showOpenDialog(window, { title: '导入附图', properties: ['openFile', 'multiSelections'], filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg'] }] })
     const p = await store.load(id)
-    for (const path of selected.filePaths) {
+    for (const path of input.filePaths) {
       if ((await stat(path)).size > 8 * 1024 * 1024) throw new Error('附图不能超过8 MB')
-      const image = nativeImage.createFromPath(path)
-      if (image.isEmpty()) throw new Error(`无法读取图片：${basename(path)}`)
+      const image = nativeImage.createFromPath(path); if (image.isEmpty()) throw new Error('无法读取图片：' + basename(path))
       const size = image.getSize(); const buffer = image.toPNG()
       p.figures.push({ id: uid(), title: basename(path).replace(/\.[^.]+$/, ''), png: image.toDataURL(), hash: createHash('sha256').update(buffer).digest('hex'), width: size.width, height: size.height, abstractFigure: !p.figures.length })
     }
-    return store.save(p)
+    return service.saveProject(p)
   })
   register('export:docx', async (id: string) => {
-    const p = await store.load(id)
-    const output = await dialog.showSaveDialog(window, { title: '导出可编辑 Word', defaultPath: safeName(p.name) + '-申请文件草稿.docx', filters: [{ name: 'Word', extensions: ['docx'] }] })
+    idle(); const p = await store.load(id)
+    const output = await dialog.showSaveDialog(window, { title: '导出可编辑 Word', defaultPath: safeName(p.title || p.name) + '-申请文件草稿.docx', filters: [{ name: 'Word', extensions: ['docx'] }] })
     if (output.canceled || !output.filePath) return null
-    await writeFile(output.filePath, await buildDocx(p)); return output.filePath
+    await writeFile(output.filePath, await buildDocx({ ...p, name: p.title || p.name })); return output.filePath
   })
   register('export:project', async (id: string) => {
     const p = await store.load(id)
-    const output = await dialog.showSaveDialog(window, { title: '导出项目备份', defaultPath: safeName(p.name) + '.zhiyan.json', filters: [{ name: '知研项目', extensions: ['json'] }] })
+    const output = await dialog.showSaveDialog(window, { title: '导出项目备份', defaultPath: safeName(p.name) + '.zhiyan.json', filters: [{ name: '项目备份', extensions: ['json'] }] })
     if (output.canceled || !output.filePath) return null
     await writeFile(output.filePath, JSON.stringify(p, null, 2), 'utf8'); return output.filePath
   })
   register('projects:import', async () => {
-    idle(); const input = await dialog.showOpenDialog(window, { title: '导入知研项目备份', properties: ['openFile'], filters: [{ name: '项目备份', extensions: ['json'] }] })
+    idle(); const input = await dialog.showOpenDialog(window, { title: '导入项目备份', properties: ['openFile'], filters: [{ name: '项目备份', extensions: ['json'] }] })
     if (input.canceled) return null
     if ((await stat(input.filePaths[0])).size > 40 * 1024 * 1024) throw new Error('备份文件超过40 MB')
-    const p = validateProject(JSON.parse(await readFile(input.filePaths[0], 'utf8'))); p.id = uid(); return store.save(p)
+    const p = validateProject(JSON.parse(await readFile(input.filePaths[0], 'utf8'))); p.id = uid(); if (p.workflow) p.workflow.job.projectId = p.id; idle(); return store.save(p)
   })
   register('settings:get', () => settings.get())
   register('settings:save', (input: SettingsInput) => { idle(); return settings.save(input) })
+  register('settings:models', async () => listModelCapabilities(await settings.get(), await settings.key()))
   register('settings:test', async () => {
-    idle(); const controller = new AbortController(); active = controller
-    try { const s = await settings.get(); const result = await callModel({ ...s, maxTokens: 512 }, await settings.key(), '仅回复：连接成功', controller.signal); return result.text.slice(0, 300) } finally { active = undefined }
+    idle(); const controller = new AbortController(); testing = controller
+    try { const s = await settings.get(); const result = await callModel({ ...s, maxTokens: 512 }, await settings.key(), '仅回复：连接成功', controller.signal); return result.text.slice(0, 300) } finally { testing = undefined }
   })
-  register('model:cancel', () => { active?.abort() })
-  register('model:generate', async (id: string, task: TaskKind) => {
-    idle(); if (!['facts', 'claims', 'specification', 'abstract', 'research'].includes(task)) throw new Error('任务类型无效')
-    const controller = new AbortController(); active = controller
-    try {
-      const p = await store.load(id); const prompt = buildPrompt(p, task); const s = await settings.get(); const key = await settings.key()
-      const response = await callModel(s, key, prompt, controller.signal, text => { if (!window.isDestroyed()) window.webContents.send('model:progress', { task, text }) }, task === 'research')
-      if (controller.signal.aborted) throw new Error('已取消，结果未覆盖原稿')
-      if (task === 'facts') p.facts.push(...parseFacts(response.text, [...p.documents.filter(d => d.included !== false), { id: 'brief', text: p.brief }]))
-      else if (task === 'research') {
-        p.researchNotes = response.text
-        for (const cite of response.citations) if (!p.references.some(r => r.url === cite.url)) p.references.push({ id: uid(), title: cite.title, publication: '', url: cite.url, text: '', verified: false })
-      } else recordDraft(p, task, response.text, '生成前版本')
-      p.runs.unshift({ id: uid(), task, model: s.model, createdAt: new Date().toISOString(), inputTokens: response.inputTokens, outputTokens: response.outputTokens }); p.runs = p.runs.slice(0, 500)
-      return await store.save(p)
-    } finally { active = undefined }
+  register('model:cancel', () => { testing?.abort(); return service.cancel() })
+  register('model:generate', (id: string, task: TaskKind, instructions?: string) => {
+    if (!['facts', 'claims', 'specification', 'abstract', 'research', 'titles', 'automatic'].includes(task)) throw new Error('任务类型无效')
+    return service.runTask(id, task, instructions)
   })
+  register('workflow:start', (id: string, options?: WorkflowOptions) => service.startWorkflow(id, options))
+  register('workflow:task', (id: string) => service.getTask(id))
+  register('workflow:cancel', (id: string) => service.cancelTask(id))
+  register('skills:info', () => getSkillInfo())
+  register('mcp:status', () => mcp.status())
+  register('mcp:toggle', (enabled: boolean) => enabled ? mcp.start() : mcp.stop())
   register('system:openExternal', (value: string) => { const url = new URL(value); if (!['http:', 'https:'].includes(url.protocol)) throw new Error('仅支持 http/https 链接'); return shell.openExternal(url.href) })
   register('system:openDataFolder', () => shell.openPath(app.getPath('userData')))
+}
+async function invokeMcp(tool: string, args: Record<string, unknown>) {
+  const id = String(args.projectId || '')
+  switch (tool) {
+    case 'list_projects': return service.listProjects()
+    case 'create_project': return service.createProject(String(args.name || ''), String(args.brief || ''))
+    case 'get_project': {
+      const p = await service.loadProject(id)
+      return { ...p, documents: p.documents.map(d => ({ id: d.id, name: d.name, role: d.role, included: d.included, characters: d.text.length, pages: d.pages?.length })), history: p.history.map(h => ({ id: h.id, kind: h.kind, createdAt: h.createdAt, characters: h.text.length })) }
+    }
+    case 'import_documents': return service.importPaths(id, args.filePaths as string[])
+    case 'recommend_titles': return service.startTask(id, 'titles', String(args.instructions || ''))
+    case 'extract_facts': return service.startTask(id, 'facts')
+    case 'generate_patent': return service.startWorkflow(id, { resume: args.resume === true, search: typeof args.search === 'boolean' ? args.search : undefined, instructions: String(args.instructions || '') })
+    case 'get_task': return service.getTask(String(args.taskId))
+    case 'cancel_task': await service.cancelTask(String(args.taskId)); return { requested: true }
+    case 'check_project': return checkProject(await service.loadProject(id))
+    case 'export_docx': return { path: await service.exportDraft(await service.loadProject(id)) }
+    default: throw new Error('工具不存在')
+  }
 }
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
@@ -121,16 +126,22 @@ else {
   app.whenReady().then(async () => {
     const root = app.getPath('userData'); await mkdir(root, { recursive: true })
     store = new ProjectStore(join(root, 'projects')); settings = new SettingsStore(join(root, 'settings.json'))
+    const send = (channel: string, data: unknown) => { if (window && !window.isDestroyed()) window.webContents.send(channel, data) }
+    service = new PatentService({ store, settings, dataRoot: root, onChange: id => send('projects:changed', id), onProgress: p => send('model:progress', p) })
+    await service.initialize()
+    mcp = new McpController({ invoke: invokeMcp, dataRoot: root }); await mcp.initialize()
     setupIPC(); Menu.setApplicationMenu(null)
-    window = new BrowserWindow({ width: 1460, height: 960, minWidth: 1120, minHeight: 760, title: '知研 · 专利工作台', backgroundColor: '#f7f8fa', show: false,
-      webPreferences: { preload: join(directory, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
-    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-    window.webContents.on('will-navigate', event => event.preventDefault())
+    window = new BrowserWindow({ width: 1460, height: 960, minWidth: 1120, minHeight: 760, title: '知研 · 专利工作台', backgroundColor: '#f7f8fa', show: false, webPreferences: { preload: join(directory, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); window.webContents.on('will-navigate', event => event.preventDefault())
     window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
     window.once('ready-to-show', () => window.show())
-    window.on('closed', () => active?.abort())
     if (process.env.ELECTRON_RENDERER_URL) await window.loadURL(process.env.ELECTRON_RENDERER_URL)
     else await window.loadFile(join(directory, '../renderer/index.html'))
   }).catch(error => { dialog.showErrorBox('启动失败', error.message); app.quit() })
+  app.on('before-quit', event => {
+    if (quitting || !service) return
+    event.preventDefault(); quitting = true; testing?.abort()
+    Promise.allSettled([service.shutdown(), mcp?.shutdown()]).finally(() => app.exit())
+  })
   app.on('window-all-closed', () => app.quit())
 }

@@ -1,4 +1,4 @@
-import type { ApiSettings, ModelResult } from '../shared/types'
+import type { ApiSettings, ModelResult, ModelCapability } from '../shared/types'
 import { SYSTEM_PROMPT } from '../core/prompts'
 
 export function endpointFor(base: string, protocol: ApiSettings['protocol']) {
@@ -15,7 +15,8 @@ export async function callModel(settings: ApiSettings, key: string, prompt: stri
   if (webSearch && settings.protocol !== 'responses') throw new Error('联网检索需要支持 web_search 的 Responses 接口；也可手动导入对比文献')
   const result: ModelResult = { text: '', inputTokens: 0, outputTokens: 0, citations: [] }
   let complete = false
-  const timeout = AbortSignal.timeout(240000)
+  if (settings.modelMaxOutputTokens && settings.maxTokens > settings.modelMaxOutputTokens) throw new Error(`当前预算超过服务商声明的输出上限 ${settings.modelMaxOutputTokens}，请调整设置`)
+  const timeout = AbortSignal.timeout((settings.requestTimeoutSeconds || 900) * 1000)
   const combined = AbortSignal.any([signal, timeout])
   const stream = !webSearch && settings.streaming !== false
   const body = settings.protocol === 'chat'
@@ -25,16 +26,18 @@ export async function callModel(settings: ApiSettings, key: string, prompt: stri
     if (data.error || data.type === 'error' || data.type === 'response.failed') throw new Error(data.error?.message || data.response?.error?.message || '模型服务返回失败')
     const usage = data.usage || data.response?.usage
     if (usage) { result.inputTokens = usage.input_tokens ?? usage.prompt_tokens ?? result.inputTokens; result.outputTokens = usage.output_tokens ?? usage.completion_tokens ?? result.outputTokens }
-    if (data.choices?.some((c: any) => c.finish_reason === 'length') || data.status === 'incomplete' || data.type === 'response.incomplete') throw new Error('输出达到模型长度限制，未替换原稿。请提高最大输出 Token 或缩小撰写范围')
     if (data.choices?.some((c: any) => c.finish_reason === 'stop') || data.type === 'response.completed') complete = true
     const delta = data.choices?.[0]?.delta?.content ?? (data.type === 'response.output_text.delta' ? data.delta : '')
     if (typeof delta === 'string') { result.text += delta; onText?.(delta) }
     const message = data.choices?.[0]?.message?.content
     if (typeof message === 'string') { result.text += message; onText?.(message) }
-    for (const item of data.output || []) for (const content of item.content || []) {
+    const output = data.output || data.response?.output || []
+    for (const item of output) for (const content of item.content || []) {
+      if (data.type === 'response.completed' && result.text) break // streamed text is already collected
       if (content.type === 'output_text') { result.text += content.text || ''; onText?.(content.text || '') }
       for (const a of content.annotations || []) if (a.type === 'url_citation' && /^https?:\/\//.test(a.url)) result.citations.push({ title: a.title || a.url, url: a.url })
     }
+    if (data.choices?.some((c: any) => c.finish_reason === 'length') || data.status === 'incomplete' || data.type === 'response.incomplete') throw new Error('输出达到模型长度限制，未替换原稿。请提高最大输出 Token 或缩小撰写范围')
   }
   try {
     const response = await fetch(endpointFor(settings.baseUrl, settings.protocol), { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: combined, redirect: 'error' })
@@ -58,8 +61,26 @@ export async function callModel(settings: ApiSettings, key: string, prompt: stri
     if (!result.text.trim()) throw new Error('模型未返回文本，请检查模型名称及接口协议')
     return result
   } catch (e: any) {
-    if (signal.aborted) throw new Error('已取消请求，原稿保持不变')
-    if (timeout.aborted) throw new Error('请求超过4分钟，请检查网络或减少输入后重试')
-    throw new Error(String(e?.message || e).split(key).join('[已隐藏密钥]'))
+    const message = signal.aborted ? '已取消当前请求，已完成的阶段与原稿均已保留，可继续任务' : timeout.aborted ? `请求超过${settings.requestTimeoutSeconds || 900}秒，可调整超时或继续当前阶段` : String(e?.message || e).split(key).join('[已隐藏密钥]')
+    const error = new Error(message) as Error & { partialText?: string }
+    if (result.text) error.partialText = result.text
+    throw error
   }
+}
+
+export async function listModelCapabilities(settings: ApiSettings, key: string): Promise<ModelCapability[]> {
+  if (!key) throw new Error('请先保存 API Key')
+  const url = endpointFor(settings.baseUrl, 'responses').replace(/\/responses$/, '/models')
+  try {
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(20000), redirect: 'error' })
+    if (!response.ok) throw new Error(`服务商模型目录返回 HTTP ${response.status}，仍可手动配置模型`)
+    const json = await response.json() as any
+    const entries = Array.isArray(json.data) ? json.data : Array.isArray(json.models) ? json.models : []
+    const number = (...values: any[]) => values.find(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
+    return entries.filter((e: any) => typeof e.id === 'string').map((e: any) => ({
+      id: e.id,
+      maxOutputTokens: number(e.max_output_tokens, e.maxOutputTokens, e.max_completion_tokens, e.top_provider?.max_completion_tokens, e.capabilities?.max_output_tokens),
+      contextWindow: number(e.context_length, e.contextWindow, e.context_window, e.capabilities?.context_window)
+    }))
+  } catch (e: any) { throw new Error(String(e.message || e).split(key).join('[已隐藏密钥]')) }
 }

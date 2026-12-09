@@ -29,6 +29,12 @@ describe('patent facts and draft gates', () => {
 })
 
 describe('quality review', () => {
+  it('keeps machine evidence reviewable without declaring an automatic draft empty', () => {
+    const p = createProject('', ''); p.draftMode = 'automatic'
+    p.facts = [{ id: 'f1', text: '技术事实', sourceId: 'brief', quote: '技术事实', confirmed: false, verification: 'matched' }]
+    expect(checkProject(p).find(f => f.code === 'facts-empty')?.level).toBe('warning')
+    expect(checkProject(p).some(f => f.code === 'title-empty')).toBe(true)
+  })
   it('marks drafts stale when evidence quotes change without changing fact wording', () => {
     const p = createProject('测试', '')
     p.facts = [{ id: 'f1', text: '传感器采集压力', sourceId: 'd1', quote: '原始摘录', confirmed: true }]

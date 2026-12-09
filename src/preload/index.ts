@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { DesktopAPI, Progress } from '../shared/types'
 const api: DesktopAPI = {
   listProjects: () => ipcRenderer.invoke('projects:list'),
@@ -6,6 +6,11 @@ const api: DesktopAPI = {
   createProject: (name, brief, demo) => ipcRenderer.invoke('projects:create', name, brief, demo),
   saveProject: project => ipcRenderer.invoke('projects:save', project),
   importDocuments: id => ipcRenderer.invoke('documents:import', id),
+  importDroppedDocuments: (id, files) => {
+    const paths = files.map(file => webUtils.getPathForFile(file))
+    if (paths.some(path => !path)) return Promise.reject(new Error('请从资源管理器拖入本机文件'))
+    return ipcRenderer.invoke('documents:drop', id, paths)
+  },
   importFigures: id => ipcRenderer.invoke('figures:import', id),
   exportDocx: id => ipcRenderer.invoke('export:docx', id),
   exportProject: id => ipcRenderer.invoke('export:project', id),
@@ -13,7 +18,15 @@ const api: DesktopAPI = {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: input => ipcRenderer.invoke('settings:save', input),
   testConnection: () => ipcRenderer.invoke('settings:test'),
-  generate: (id, task) => ipcRenderer.invoke('model:generate', id, task),
+  generate: (id, task, instructions) => ipcRenderer.invoke('model:generate', id, task, instructions),
+  startWorkflow: (id, options) => ipcRenderer.invoke('workflow:start', id, options),
+  getTask: id => ipcRenderer.invoke('workflow:task', id),
+  cancelTask: id => ipcRenderer.invoke('workflow:cancel', id),
+  getModels: () => ipcRenderer.invoke('settings:models'),
+  getMcpStatus: () => ipcRenderer.invoke('mcp:status'),
+  setMcpEnabled: enabled => ipcRenderer.invoke('mcp:toggle', enabled),
+  getSkillInfo: () => ipcRenderer.invoke('skills:info'),
+  onProjectChanged: callback => { const listener = (_event: Electron.IpcRendererEvent, id: string) => callback(id); ipcRenderer.on('projects:changed', listener); return () => ipcRenderer.removeListener('projects:changed', listener) },
   cancel: () => ipcRenderer.invoke('model:cancel'),
   openExternal: url => ipcRenderer.invoke('system:openExternal', url),
   openDataFolder: () => ipcRenderer.invoke('system:openDataFolder'),

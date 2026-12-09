@@ -6,17 +6,27 @@ import type { Project, ProjectSummary } from '../shared/types'
 const short = z.string().max(3000)
 const text = z.string().max(500000)
 const draft = z.enum(['claims', 'specification', 'abstract'])
+const role = z.enum(['own', 'reference', 'draft', 'unknown'])
+const task = z.enum(['facts', 'claims', 'specification', 'abstract', 'research', 'titles', 'automatic'])
+const titleCandidate = z.object({ title: z.string().max(160), rationale: short })
+const job = z.object({ id: short, projectId: short, task, status: z.enum(['running', 'completed', 'failed', 'cancelled', 'paused']), stage: short, progress: z.number(), message: short, startedAt: short, updatedAt: short, error: text.optional(), exportPath: short.optional() })
 export const projectSchema = z.object({
   id: z.string().regex(/^[a-zA-Z0-9-]{8,64}$/), name: z.string().trim().min(1).max(160), brief: text,
   createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(), isDemo: z.boolean().optional(),
-  documents: z.array(z.object({ id: short, name: short, text, hash: short, importedAt: short, included: z.boolean().optional() })).max(100),
-  facts: z.array(z.object({ id: short, text: short, sourceId: short, quote: text, confirmed: z.boolean() })).max(200),
+  documents: z.array(z.object({ id: short, name: short, text, hash: short, importedAt: short, included: z.boolean().optional(), role: role.optional(), pages: z.array(z.object({ page: z.number().int().positive(), text })).optional() })).max(100),
+  facts: z.array(z.object({ id: short, text: short, sourceId: short, quote: text, confirmed: z.boolean(), verification: z.enum(['matched', 'unmatched', 'manual']).optional(), segmentId: short.optional(), sourceRole: role.optional(), page: z.number().optional(), issue: short.optional() })).max(2000),
   references: z.array(z.object({ id: short, title: short, publication: short, url: short, text, verified: z.boolean() })).max(100),
   figures: z.array(z.object({ id: short, title: short, png: z.string().max(12000000).regex(/^data:image\/(png|jpeg);base64,/), svg: z.string().max(100000).optional(), hash: short, width: z.number().positive().max(20000), height: z.number().positive().max(20000), abstractFigure: z.boolean() })).max(30),
   drafts: z.object({ claims: text, specification: text, abstract: text }), draftContexts: z.object({ claims: short.optional(), specification: short.optional(), abstract: short.optional() }),
   history: z.array(z.object({ id: short, kind: draft, text, createdAt: short, reason: short, contextHash: short })).max(100),
-  runs: z.array(z.object({ id: short, task: z.enum(['facts', 'claims', 'specification', 'abstract', 'research']), model: short, createdAt: short, inputTokens: z.number(), outputTokens: z.number() })).max(500),
-  researchNotes: text
+  runs: z.array(z.object({ id: short, task, model: short, createdAt: short, inputTokens: z.number(), outputTokens: z.number() })).max(500),
+  researchNotes: text,
+  title: z.string().max(160).optional(), titleCandidates: z.array(titleCandidate).max(3).optional(),
+  titleHistory: z.array(z.object({ id: short, candidates: z.array(titleCandidate).max(3), instructions: short, createdAt: short })).max(30).optional(),
+  innovation: z.object({ technicalField: short, problem: short, solution: text, contribution: text, effects: z.array(short), steps: z.array(short), missingInfo: z.array(short), sourceIds: z.array(short), documentRoles: z.array(z.object({ sourceId: short, role })).optional() }).optional(),
+  extractionIssues: z.array(z.object({ id: short, text, quote: text, sourceId: short, segmentId: short.optional(), reason: short, createdAt: short })).max(2000).optional(),
+  draftMode: z.enum(['reviewed', 'automatic']).optional(),
+  workflow: z.object({ job, completedSteps: z.array(short), sourceHash: short, resumeHash: short.optional(), logs: z.array(z.object({ at: short, stage: short, message: short })).max(2000), report: text.optional(), sections: z.record(z.string(), text).optional(), pendingOutput: z.object({ stage: short, text, reason: short }).optional(), searchRequested: z.boolean().optional() }).optional()
 })
 export function validateProject(value: unknown): Project {
   const result = projectSchema.safeParse(value)

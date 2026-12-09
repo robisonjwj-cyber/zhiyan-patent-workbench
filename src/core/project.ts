@@ -3,9 +3,8 @@ import type { Project, Fact, SourceDocument, DraftKind } from '../shared/types'
 
 export const uid = () => globalThis.crypto.randomUUID()
 export function createProject(name: string, brief: string): Project {
-  if (!name.trim()) throw new Error('请输入项目名称')
   const now = new Date().toISOString()
-  return { id: uid(), name: name.trim().slice(0, 160), brief, createdAt: now, updatedAt: now,
+  return { id: uid(), name: name.trim().slice(0, 160) || `未命名项目 ${now.slice(0, 10)} ${now.slice(11, 19).replaceAll(':', '')}`, title: name.trim().slice(0, 160), brief, createdAt: now, updatedAt: now,
     documents: [], facts: [], references: [], figures: [], drafts: { claims: '', specification: '', abstract: '' },
     draftContexts: {}, history: [], runs: [], researchNotes: '' }
 }
@@ -33,7 +32,7 @@ export function parseFacts(raw: string, documents: Pick<SourceDocument, 'id' | '
   })
 }
 export function contextHash(project: Project): string {
-  const text = JSON.stringify({ brief: project.brief, facts: project.facts.filter(f => f.confirmed).map(f => [f.text, f.sourceId, f.quote]), documents: project.documents.map(d => [d.id, d.hash, d.text]), references: project.references, figures: project.figures.map(f => [f.title, f.hash]) })
+  const text = JSON.stringify({ title: project.title, brief: project.brief, facts: project.facts.filter(f => f.confirmed || f.verification === 'matched').map(f => [f.text, f.sourceId, f.quote, f.verification]), documents: project.documents.map(d => [d.id, d.hash, d.text, d.pages, d.role]), references: project.references, figures: project.figures.map(f => [f.title, f.hash]) })
   let hash = 2166136261
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619)
   return (hash >>> 0).toString(16)

@@ -1,0 +1,3 @@
+# Vendored upstream evidence must retain its exact bytes and Markdown hard breaks.
+resources/patent-skill/originals/** -text -whitespace
+resources/patent-skill/LICENSE -text

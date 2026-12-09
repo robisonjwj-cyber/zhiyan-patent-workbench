@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { createServer, type Server, type RequestListener } from 'node:http'
-import { callModel, endpointFor } from '../src/main/model'
+import { callModel, endpointFor, listModelCapabilities } from '../src/main/model'
 const servers: Server[] = []
 afterEach(async () => { for (const s of servers.splice(0)) { s.closeAllConnections(); await new Promise<void>(r => s.close(() => r())) } })
 const settings = { baseUrl: '', model: 'test-model', protocol: 'chat' as const, maxTokens: 4096, hasKey: true }
@@ -21,6 +21,28 @@ it('allows legacy token fields and nonstreaming requests for compatible provider
   expect(received.max_tokens).toBe(4096)
   expect(received.max_completion_tokens).toBeUndefined()
   expect(received.stream).toBe(false)
+})
+it('preserves partial output on truncation without returning it as a completed result', async () => {
+  const baseUrl = await serve((_req, res) => { res.setHeader('Content-Type', 'text/event-stream'); res.end('data: {"choices":[{"delta":{"content":"需要保留的半截正文"}}]}\n\ndata: {"choices":[{"finish_reason":"length","delta":{}}]}\n\n') })
+  let error: any
+  try { await callModel({ ...settings, baseUrl }, 'key', '请求', new AbortController().signal) } catch (e) { error = e }
+  expect(error.partialText).toBe('需要保留的半截正文')
+})
+it('reads output limits from provider metadata without confusing them with context size', async () => {
+  const baseUrl = await serve((_req, res) => { res.setHeader('Content-Type', 'application/json'); res.end('{"data":[{"id":"large-context","context_length":1000000},{"id":"known-output","maxOutputTokens":128000}]}') })
+  const models = await listModelCapabilities({ ...settings, baseUrl }, 'key')
+  expect(models[0].contextWindow).toBe(1000000)
+  expect(models[0].maxOutputTokens).toBeUndefined()
+  expect(models[1].maxOutputTokens).toBe(128000)
+})
+it.each(['chat', 'responses', 'sse'] as const)('preserves text carried in the same incomplete %s response', async protocol => {
+  const baseUrl = await serve((_req, res) => {
+    const body = protocol === 'responses' ? { status: 'incomplete', output: [{ content: [{ type: 'output_text', text: '需保留的正文' }] }] } : { choices: [{ finish_reason: 'length', ...(protocol === 'sse' ? { delta: { content: '需保留的正文' } } : { message: { content: '需保留的正文' } }) }] }
+    res.setHeader('Content-Type', protocol === 'sse' ? 'text/event-stream' : 'application/json'); res.end(protocol === 'sse' ? `data: ${JSON.stringify(body)}\n\n` : JSON.stringify(body))
+  })
+  let error: any
+  try { await callModel({ ...settings, baseUrl, protocol: protocol === 'responses' ? 'responses' : 'chat' }, 'key', '请求', new AbortController().signal) } catch (e) { error = e }
+  expect(error.partialText).toBe('需保留的正文')
 })
 it('sends the configured protocol and returns provider output and usage', async () => {
   let received: any

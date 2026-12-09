@@ -27,12 +27,12 @@ const server = createServer(async (req, res) => {
   let raw = ''; for await (const chunk of req) raw += chunk
   const request = JSON.parse(raw); const prompt = request.messages?.at(-1)?.content || request.input
   let text = '连接成功'
-  if (prompt.includes('从下列资料提取')) {
-    const docs = JSON.parse(prompt.split('资料数据：\n')[1]); const doc = docs[0]
-    text = JSON.stringify({ facts: [{ text: '压力传感器采集管道压力。', sourceId: doc.id, quote: '压力传感器采集管道压力' }, { text: '控制器根据预设压力阈值调整阀门开度。', sourceId: doc.id, quote: '控制器根据预设压力阈值调整阀门开度' }] })
-  } else if (prompt.includes('撰写权利要求书')) text = '1. 一种压力控制装置，其特征在于，包括压力传感器及控制器，所述压力传感器采集管道压力，所述控制器根据预设压力阈值调整阀门开度。\n\n2. 根据权利要求1所述的装置，其特征在于，所述控制器接收所述压力传感器的采集信号。'
-  else if (prompt.includes('撰写说明书，')) text = '## 技术领域\n本发明涉及压力控制。\n\n## 背景技术\n【待补充：核验的现有技术】\n\n## 发明内容\n压力传感器采集管道压力，控制器根据预设压力阈值调整阀门开度。\n\n## 附图说明\n图1为方法流程图。\n\n## 具体实施方式\n控制器接收管道压力，并根据预设阈值调整阀门开度。'
-  else if (prompt.includes('撰写说明书摘要')) text = '本发明公开一种压力控制装置，包括采集管道压力的压力传感器及根据预设压力阈值调整阀门开度的控制器。'
+  if (prompt.includes('[STAGE:extraction]')) {
+    const segment = JSON.parse(prompt.split('[SEGMENTS]\n')[1])[0]
+    text = JSON.stringify({ facts: [{ text: '压力传感器采集管道压力。', segmentId: segment.id, quote: '压力传感器采集管道压力' }, { text: '控制器根据预设压力阈值调整阀门开度。', segmentId: segment.id, quote: '控制器根据预设压力阈值调整阀门开度' }] })
+  } else if (prompt.includes('[STAGE:claims]')) text = '1. 一种压力控制装置，其特征在于，包括压力传感器及控制器，所述压力传感器采集管道压力，所述控制器根据预设压力阈值调整阀门开度。\n\n2. 根据权利要求1所述的装置，其特征在于，所述控制器接收所述压力传感器的采集信号。'
+  else if (prompt.includes('[STAGE:specification]')) text = '## 技术领域\n本发明涉及压力控制。\n\n## 背景技术\n【待补充：核验的现有技术】\n\n## 发明内容\n压力传感器采集管道压力，控制器根据预设压力阈值调整阀门开度。\n\n## 附图说明\n图1为方法流程图。\n\n## 具体实施方式\n控制器接收管道压力，并根据预设阈值调整阀门开度。'
+  else if (prompt.includes('[STAGE:abstract]')) text = '本发明公开一种压力控制装置，包括采集管道压力的压力传感器及根据预设压力阈值调整阀门开度的控制器。'
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
   for (let i = 0; i < text.length; i += 11) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: text.slice(i, i + 11) } }] })}\n\n`)
   res.end('data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":120,"completion_tokens":80}}\n\ndata: [DONE]\n\n')
@@ -115,7 +115,7 @@ try {
   })
   await page.getByLabel('说明书摘要编辑器').fill('保存竞争测试：这段最新正文必须保留。')
   await page.getByRole('button', { name: '全部项目', exact: false }).click()
-  assert.equal(await page.getByLabel('说明书摘要编辑器').isDisabled(), true)
+  assert.notEqual(await page.getByLabel('说明书摘要编辑器').getAttribute('readonly'), null)
   await page.getByRole('heading', { name: '我的专利项目' }).waitFor()
   await page.getByRole('button', { name: /压力调节装置 · 验证项目/ }).click()
   await page.getByRole('navigation').getByRole('button', { name: '申请文件', exact: true }).click()

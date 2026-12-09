@@ -3,7 +3,10 @@ import { contextHash, assertDraftReady } from './project'
 export function checkProject(p: Project): Finding[] {
   const out: Finding[] = []
   const add = (code: string, level: Finding['level'], title: string, detail: string) => out.push({ code, level, title, detail })
-  if (!p.facts.some(f => f.confirmed)) add('facts-empty', 'error', '尚无已确认技术事实', '整理并确认技术方案后再进行正式撰写。')
+  if (!p.facts.some(f => f.confirmed)) add('facts-empty', p.draftMode === 'automatic' && p.facts.some(f => f.verification === 'matched') ? 'warning' : 'error', '尚无人工确认的技术事实', '机器定位事实可用于初稿；正式使用前仍需核对技术方案与来源。')
+  if (!p.title?.trim() && p.name.startsWith('未命名项目')) add('title-empty', 'warning', '尚未确定专利名称', '可从三个候选中选择，也可手动填写。')
+  if (p.extractionIssues?.length) add('evidence-issues', 'warning', '部分摘录仍待核验', `${p.extractionIssues.length}项问题已隔离，不作为正文事实依据。请在技术资料页核对。`)
+  if (Object.values(p.drafts).some(text => /【待(?:补充|验证|确认|核验)[：:]/.test(text))) add('draft-placeholders', 'warning', '初稿含待补充或待验证内容', '逐项补齐真实条件和证据后再定稿，不能用推测替代实验记录。')
   if (p.facts.some(f => !f.confirmed)) add('facts-pending', 'warning', '仍有待确认事实', '逐条核对来源、参数和技术效果。')
   else if (p.facts.length) { try { assertDraftReady(p) } catch (e: any) { add('facts-source', 'error', '技术事实需要重新核对', e.message) } }
   const abstract = p.drafts.abstract.replace(/[#*`\s]/g, '')

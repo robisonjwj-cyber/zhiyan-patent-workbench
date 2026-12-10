@@ -1,0 +1,11 @@
+{
+  "name": "events",
+  "version": "3.3.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git://github.com/Gozala/events.git",
+    "web": "https://github.com/Gozala/events"
+  },
+  "author": "Irakli Gozalishvili <rfobic@gmail.com> (http://jeditoolkit.com)"
+}

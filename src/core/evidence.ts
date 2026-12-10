@@ -1,4 +1,4 @@
-import type { EvidenceIssue, Fact, SourceDocument, SourceSegment } from '../shared/types'
+import type { EvidenceIssue, Fact, Project, SourceDocument, SourceSegment } from '../shared/types'
 
 interface NormalizedSource { text: string; starts: number[]; ends: number[] }
 
@@ -95,6 +95,17 @@ function quantitativeAtoms(text: string): string[] {
 /** Location is necessary but insufficient: every quantitative/formula atom must also occur in its actual quote. */
 export function findUnsupportedEvidenceAtom(text: string, quote: string): string | undefined {
   return quantitativeAtoms(text).find(atom => locateEvidenceQuote(atom, quote) === undefined)
+}
+
+/** Human confirmation does not override unresolved evidence or a disabled source. */
+export function usableFacts(project: Project): Fact[] {
+  return project.facts.filter(fact => {
+    if (fact.verification === 'unmatched' || !(fact.confirmed || fact.verification === 'matched')) return false
+    if (fact.sourceId === 'manual') return fact.confirmed
+    const document = project.documents.find(item => item.id === fact.sourceId && item.included !== false)
+    const source = fact.sourceId === 'brief' ? project.brief : fact.page ? document?.pages?.find(page => page.page === fact.page)?.text : document?.text || document?.pages?.map(page => page.text).join('\n')
+    return !!source && !!fact.quote.trim() && locateEvidenceQuote(fact.quote, source) !== undefined && findUnsupportedEvidenceAtom(fact.text, fact.quote) === undefined
+  })
 }
 
 /** Keep genuine contiguous source context around all quantitative details; never cut a fact's numeric atoms. */

@@ -1,3 +1,6 @@
 # Vendored upstream evidence must retain its exact bytes and Markdown hard breaks.
 resources/patent-skill/originals/** -text -whitespace
 resources/patent-skill/LICENSE -text
+resources/third-party/**/LICENSE* -text -whitespace
+resources/third-party/*Clause.txt -text -whitespace
+resources/third-party/*Apache*.txt -text -whitespace

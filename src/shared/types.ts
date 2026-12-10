@@ -1,3 +1,5 @@
+import type { FigureSpec, GraphFigureSpec } from './figure-types'
+export type McpClient = 'codex' | 'workbuddy'
 export type DraftKind = 'claims' | 'specification' | 'abstract'
 export type TaskKind = 'facts' | DraftKind | 'research' | 'titles' | 'automatic'
 export type DocumentRole = 'own' | 'reference' | 'draft' | 'unknown'
@@ -15,7 +17,7 @@ export interface ModelCapability { id: string; maxOutputTokens?: number; context
 export interface McpStatus { enabled: boolean; endpoint?: string; token?: string; clientConfig?: string; port?: number }
 export interface SkillInfo { name: string; version: string; license: string; features: string[] }
 export interface Reference { id: string; title: string; publication: string; url: string; text: string; verified: boolean }
-export interface Figure { id: string; title: string; png: string; svg?: string; hash: string; width: number; height: number; abstractFigure: boolean }
+export interface Figure { id: string; title: string; png: string; svg?: string; hash: string; width: number; height: number; abstractFigure: boolean; spec?: FigureSpec }
 export interface Revision { id: string; kind: DraftKind; text: string; createdAt: string; reason: string; contextHash: string }
 export interface RunRecord { id: string; task: TaskKind; model: string; createdAt: string; inputTokens: number; outputTokens: number }
 export interface Project {
@@ -53,6 +55,10 @@ export interface DesktopAPI {
   cancelTask(id: string): Promise<void>
   getModels(): Promise<ModelCapability[]>
   getMcpStatus(): Promise<McpStatus>
+  copyMcpConfig(client: McpClient): Promise<void>
+  renderFigure(spec: FigureSpec): Promise<Figure>
+  layoutFigure(spec: GraphFigureSpec): Promise<GraphFigureSpec>
+  exportFigure(id: string, figureId: string, format: 'svg' | 'json' | 'pdf' | 'png'): Promise<string | null>
   setMcpEnabled(enabled: boolean): Promise<McpStatus>
   getSkillInfo(): Promise<SkillInfo>
   onProjectChanged(callback: (id: string) => void): () => void

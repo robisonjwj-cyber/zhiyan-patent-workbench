@@ -2,6 +2,7 @@ import { mkdir, readFile, readdir, writeFile, rename, copyFile, stat } from 'nod
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { Project, ProjectSummary } from '../shared/types'
+import { figureSpecSchema } from '../shared/figure-types'
 
 const short = z.string().max(3000)
 const text = z.string().max(500000)
@@ -16,7 +17,7 @@ export const projectSchema = z.object({
   documents: z.array(z.object({ id: short, name: short, text, hash: short, importedAt: short, included: z.boolean().optional(), role: role.optional(), pages: z.array(z.object({ page: z.number().int().positive(), text })).optional() })).max(100),
   facts: z.array(z.object({ id: short, text: short, sourceId: short, quote: text, confirmed: z.boolean(), verification: z.enum(['matched', 'unmatched', 'manual']).optional(), segmentId: short.optional(), sourceRole: role.optional(), page: z.number().optional(), issue: short.optional() })).max(2000),
   references: z.array(z.object({ id: short, title: short, publication: short, url: short, text, verified: z.boolean() })).max(100),
-  figures: z.array(z.object({ id: short, title: short, png: z.string().max(12000000).regex(/^data:image\/(png|jpeg);base64,/), svg: z.string().max(100000).optional(), hash: short, width: z.number().positive().max(20000), height: z.number().positive().max(20000), abstractFigure: z.boolean() })).max(30),
+  figures: z.array(z.object({ id: short, title: short, png: z.string().max(12000000).regex(/^data:image\/(png|jpeg);base64,/), svg: z.string().max(2000000).optional(), hash: short, width: z.number().positive().max(20000), height: z.number().positive().max(20000), abstractFigure: z.boolean(), spec: figureSpecSchema.optional() })).max(30),
   drafts: z.object({ claims: text, specification: text, abstract: text }), draftContexts: z.object({ claims: short.optional(), specification: short.optional(), abstract: short.optional() }),
   history: z.array(z.object({ id: short, kind: draft, text, createdAt: short, reason: short, contextHash: short })).max(100),
   runs: z.array(z.object({ id: short, task, model: short, createdAt: short, inputTokens: z.number(), outputTokens: z.number() })).max(500),

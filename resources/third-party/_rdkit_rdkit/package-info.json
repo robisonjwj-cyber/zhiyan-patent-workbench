@@ -1,0 +1,9 @@
+{
+  "name": "@rdkit/rdkit",
+  "version": "2026.9.3",
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rdkit/rdkit.git"
+  }
+}

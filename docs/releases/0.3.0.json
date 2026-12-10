@@ -1,0 +1,23 @@
+{
+  "version": "0.3.0",
+  "date": "2026-12-10",
+  "file": "Zhiyan-Patent-Workbench-0.3.0-x64.exe",
+  "bytes": 178504151,
+  "sha256": "fcf7089d2a58853cbf96e8513bea62c6012b498b5967725929976afef35f9a61",
+  "unit_integration_tests": 184,
+  "upgrade_packaged_assertions": 18,
+  "automatic_packaged_assertions": 29,
+  "save_sync_packaged_assertions": 9,
+  "delete_restore_packaged_assertions": 14,
+  "local_ketcher_plotly_packaged_checks": 5,
+  "isolated_studio_checks": 8,
+  "normal_restarts": 2,
+  "typecheck": "passed",
+  "build": "passed",
+  "packaged_source_match": "passed",
+  "rdkit_wasm": "unpacked-verified",
+  "portable_startup": "passed",
+  "previous_023_executable": "unchanged",
+  "real_user_projects_accessed": 0,
+  "user_api_calls": 0
+}

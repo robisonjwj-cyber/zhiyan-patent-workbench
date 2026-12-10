@@ -63,6 +63,9 @@ const server = createServer(async (req, res) => {
     } else if (stage === 'analysis' || stage === 'titles') {
       titleBatch++
       text = JSON.stringify({ titles: [{ title: `一种压力控制方法（第${titleBatch}批）`, rationale: '保护资料披露的反馈控制步骤。' }, { title: `一种阀门压力调节装置（第${titleBatch}批）`, rationale: '保护传感器与执行机构的关联。' }, { title: `一种管道反馈调节方法（第${titleBatch}批）`, rationale: '明确应用对象，具体阈值待补充。' }], innovation: { technicalField: '压力控制技术', problem: '调节管道压力', solution: '采集压力并根据反馈调整阀门开度', contribution: '【待确认：与现有技术差异及权属】', effects: ['【待验证：控制效果】'], steps: ['采集管道压力', '比较反馈压力与预设阈值', '调整阀门开度'], missingInfo: ['具体阈值与实测效果尚未提供'], sourceIds: [] } })
+    } else if (stage === 'figurePlan') {
+      const data = JSON.parse(prompt.split('案件数据：\n')[1].split('\n')[0]);
+      text = JSON.stringify({ figures: [{ kind: 'flow', title: '压力反馈控制流程', sourceFactIds: data.facts.map(f => f.id), direction: 'DOWN', nodes: [{ id: 'a', label: '采集管道压力' }, { id: 'b', label: '调整阀门开度' }], edges: [{ id: 'ab', source: 'a', target: 'b' }] }] })
     } else if (stage === 'claims') {
       assert(!prompt.includes('无来源效果提升999999倍'), 'Unmatched extraction must not enter drafting evidence')
       text = '1. 一种压力控制方法，其特征在于，采集管道压力，并根据压力反馈调整阀门开度。\n\n2. 根据权利要求1所述的方法，其特征在于，控制器接收压力传感器的信号。'

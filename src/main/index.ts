@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeImage } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeImage, clipboard } from 'electron'
 import { join, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises'
@@ -12,7 +12,10 @@ import { callModel, listModelCapabilities } from './model'
 import { buildDocx } from './export'
 import { PatentService } from './service'
 import { McpController } from './mcp'
-import type { Project, TaskKind, SettingsInput, WorkflowOptions } from '../shared/types'
+import { buildMcpClientConfig } from '../core/mcp-config'
+import { renderFigure, layoutFigure } from './figure-renderer'
+import { figurePdf } from './figure-export'
+import type { Project, TaskKind, SettingsInput, WorkflowOptions, McpClient } from '../shared/types'
 
 const directory = fileURLToPath(new URL('.', import.meta.url))
 if (process.env.ZHIYAN_DATA_DIR) app.setPath('userData', process.env.ZHIYAN_DATA_DIR)
@@ -97,6 +100,20 @@ function setupIPC() {
   register('workflow:cancel', (id: string) => service.cancelTask(id))
   register('skills:info', () => getSkillInfo())
   register('mcp:status', () => mcp.status())
+  register('mcp:copyConfig', (client: McpClient) => clipboard.writeText(buildMcpClientConfig(mcp.status(), client)))
+  register('figures:render', (spec: unknown) => renderFigure(spec as any))
+  register('figures:layout', (spec: unknown) => layoutFigure(spec as any))
+  register('figures:export', async (projectId: string, figureId: string, format: string) => {
+    idle()
+    if (!['svg', 'json', 'pdf', 'png'].includes(format)) throw new Error('附图导出格式无效')
+    const p = await store.load(projectId); const figure = p.figures.find(f => f.id === figureId)
+    if (!figure) throw new Error('附图不存在')
+    if (format === 'svg' && !figure.svg || format === 'json' && !figure.spec) throw new Error('此附图没有对应可编辑源')
+    const output = await dialog.showSaveDialog(window, { title: '导出附图', defaultPath: safeName(figure.title) + (format === 'json' ? '.figure.json' : '.' + format), filters: [{ name: format.toUpperCase(), extensions: [format] }] })
+    if (output.canceled || !output.filePath) return null
+    const data = format === 'svg' ? figure.svg! : format === 'json' ? JSON.stringify(figure.spec, null, 2) : format === 'pdf' ? await figurePdf(figure) : Buffer.from(figure.png.split(',')[1], 'base64')
+    await writeFile(output.filePath, data); return output.filePath
+  })
   register('mcp:toggle', (enabled: boolean) => enabled ? mcp.start() : mcp.stop())
   register('system:openExternal', (value: string) => { const url = new URL(value); if (!['http:', 'https:'].includes(url.protocol)) throw new Error('仅支持 http/https 链接'); return shell.openExternal(url.href) })
   register('system:openDataFolder', () => shell.openPath(app.getPath('userData')))

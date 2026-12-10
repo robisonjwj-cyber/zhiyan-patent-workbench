@@ -22,6 +22,7 @@ async function fixture(failStage = '', malformed = false) {
       const segment = JSON.parse(prompt.split('[SEGMENTS]\n')[1])[0]
       text = JSON.stringify({ facts: [{ text: '传感器采集压力，控制器调整阀门开度。', segmentId: segment.id }] })
     } else if (prompt.includes('[STAGE:analysis]') || prompt.includes('[STAGE:titles]')) text = JSON.stringify({ titles: [{ title: '一种压力控制方法', rationale: '突出控制过程' }, { title: '一种阀门调节装置', rationale: '突出装置' }, { title: '一种管道压力调节方法', rationale: '突出应用对象' }], innovation: { technicalField: '控制技术', problem: '调节管道压力', solution: '采集压力并调整阀门', contribution: '【待确认：与现有技术的差异】', effects: ['【待补充：实验效果】'], steps: ['采集压力', '调整阀门开度'], missingInfo: ['实测效果尚未提供'], sourceIds: [] } })
+    else if (prompt.includes('[STAGE:figurePlan]')) { const data = JSON.parse(prompt.split('案件数据：\n')[1].split('\n')[0]); text = JSON.stringify({ figures: [{ kind: 'flow', title: '压力控制流程', sourceFactIds: data.facts.map((f: { id: string }) => f.id), direction: 'DOWN', nodes: [{ id: 'a', label: '采集压力' }, { id: 'b', label: '调整阀门开度' }], edges: [{ id: 'ab', source: 'a', target: 'b' }] }] }) }
     else if (prompt.includes('[STAGE:claims]')) text = '1. 一种压力控制方法，其特征在于，采集压力并调整阀门开度。'
     else if (prompt.includes('[STAGE:review]')) text = '## 待确认清单\n- 实测效果待补充。\n- 创造性待检索。'
     else if (prompt.includes('[STAGE:')) text = '传感器采集压力，控制器根据压力调整阀门开度。【待补充：具体阈值及实验效果】'
@@ -51,9 +52,23 @@ it('automatically saves complete editable drafts while keeping extracted facts u
   expect(p.facts.every(f => !f.confirmed)).toBe(true)
   expect(p.draftMode).toBe('automatic')
   expect(p.figures.length).toBe(1)
+  expect(p.figures[0].spec?.kind).toBe('flow')
+  expect(p.figures[0].spec?.sourceFactIds).toEqual(p.facts.map(f => f.id))
+  expect(JSON.parse(await readFile(join(result.exportPath!, '..', '图1.figure.json'), 'utf8'))).toEqual(p.figures[0].spec)
   const zip = await JSZip.loadAsync(await readFile(result.exportPath!))
   expect(await zip.file('word/document.xml')!.async('string')).toContain('压力控制方法')
   expect(p.workflow!.report).toContain('待确认')
+})
+it.each(['invalid JSON', '{"figures":[{"kind":"chart"}]}'])('keeps drafts and reports unsuitable figure planning: %s', async raw => {
+  const original = await fixture()
+  const service = new PatentService({ ...original.service.options, model: async (...args) => args[2].includes('[STAGE:figurePlan]') ? { text: raw, citations: [], inputTokens: 20, outputTokens: 30 } : original.service.options.model!(...args) })
+  const job = await service.startWorkflow(original.project.id)
+  const result = await service.waitForTask(job.id)
+  expect(result.status, result.error).toBe('completed')
+  const p = await original.store.load(original.project.id)
+  expect(p.figures).toHaveLength(0); expect(p.drafts.claims).toBeTruthy()
+  expect(p.workflow?.report).toContain('本次未生成可用附图')
+  expect(p.workflow?.logs.some(log => log.stage === '附图待补充')).toBe(true)
 })
 it('keeps completed checkpoints and resumes a failed stage without losing an existing draft', async () => {
   const { service, project, store } = await fixture('[STAGE:background]')

@@ -1,0 +1,14 @@
+{
+  "name": "ketcher-standalone",
+  "version": "3.20.0",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/epam/ketcher.git",
+    "directory": "packages/ketcher-standalone"
+  },
+  "author": {
+    "name": "EPAM Life Sciences",
+    "url": "https://lifescience.opensource.epam.com"
+  }
+}

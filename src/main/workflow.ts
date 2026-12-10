@@ -3,7 +3,7 @@ import { createCanvas } from '@napi-rs/canvas'
 import { z } from 'zod'
 import type { Fact, InnovationPlan, Project, TitleCandidate, Figure } from '../shared/types'
 import { uid } from '../core/project'
-import { normalizeEvidenceText, locateEvidenceQuote, findUnsupportedEvidenceAtom } from '../core/evidence'
+import { normalizeEvidenceText, usableFacts } from '../core/evidence'
 
 export function materialHash(p: Project): string {
   return createHash('sha256').update(JSON.stringify({ brief: p.brief, documents: p.documents.filter(d => d.included !== false).map(d => [d.id, d.name, d.text, d.pages, d.role, d.hash]) })).digest('hex')
@@ -30,12 +30,7 @@ export function mergeFacts(existing: Fact[], incoming: Fact[]): Fact[] {
   return [...values.values()]
 }
 export function draftEvidence(p: Project): Fact[] {
-  return p.facts.filter(f => f.verification !== 'unmatched' && (f.verification === 'matched' || f.confirmed)).filter(f => {
-    if (f.sourceId === 'manual') return f.confirmed
-    const doc = p.documents.find(d => d.id === f.sourceId && d.included !== false)
-    const source = f.sourceId === 'brief' ? p.brief : f.page ? doc?.pages?.find(page => page.page === f.page)?.text : doc?.text
-    return !!source && !!f.quote && locateEvidenceQuote(f.quote, source) !== undefined && findUnsupportedEvidenceAtom(f.text, f.quote) === undefined
-  })
+  return usableFacts(p)
 }
 const xml = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]!))
 export function createWorkflowFigure(steps: string[]): Figure | null {

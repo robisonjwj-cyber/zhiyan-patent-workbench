@@ -9,7 +9,9 @@ import { ProjectStore, validateProject } from './store'
 import { callModel } from './model'
 import { extractDocument } from './documents'
 import { buildDocx } from './export'
-import { materialHash, resumeHash, parseAnalysis, mergeFacts, draftEvidence, createWorkflowFigure } from './workflow'
+import { materialHash, resumeHash, parseAnalysis, mergeFacts, draftEvidence } from './workflow'
+import { parseAutomaticFigurePlan } from '../core/figure-plan'
+import { renderFigure } from './figure-renderer'
 
 interface SettingsProvider { get(): Promise<ApiSettings>; key(): Promise<string> }
 interface ServiceOptions { store: ProjectStore; settings: SettingsProvider; dataRoot: string; model?: typeof callModel; onChange?: (id: string) => void; onProgress?: (p: Progress) => void }
@@ -203,7 +205,23 @@ export class PatentService {
         }
         if (!done('claims')) { await progress('权利要求书', 43, '组织必要特征、从属层级及待确认保护点'); const result = await ask('claims'); recordDraft(p, 'claims', result.text, '自动生成前版本'); await checkpoint('claims') }
         if (!done('figures')) {
-          if (!p.figures.length) { const figure = createWorkflowFigure(p.innovation?.steps || []); if (figure) p.figures.push(figure) }
+          if (!p.figures.length) {
+            const figureNote = (stage: string, message: string) => { p.workflow!.logs.push({ at: new Date().toISOString(), stage, message }); p.workflow!.logs = p.workflow!.logs.slice(-2000) }
+            await progress('规划与绘制附图', 49, '根据可定位事实规划流程、装置或明确披露的化学结构')
+            try {
+              const result = await ask('figurePlan'); const plan = parseAutomaticFigurePlan(result.text, p)
+              for (const issue of plan.issues) figureNote('附图待核验', issue)
+              for (const spec of plan.specs) {
+                if (signal.aborted) throw new Error('任务已暂停')
+                try { const figure = await renderFigure(spec); figure.abstractFigure = !p.figures.length; p.figures.push(figure) }
+                catch (e: any) { figureNote('附图未生成', e.message) }
+              }
+            } catch (e: any) {
+              if (signal.aborted) throw e
+              figureNote('附图待补充', '规划未完成：' + e.message + '；可在申请文件中手动制作附图')
+            }
+            if (!p.figures.length) figureNote('附图待补充', '本次未生成可用附图；未推测结构或实验曲线，可在申请文件中补充真实图纸或手动制作')
+          }
           await checkpoint('figures')
         }
         const keys = Object.keys(sectionLabels) as (keyof typeof sectionLabels)[]
@@ -250,7 +268,7 @@ export class PatentService {
     return { ...job }
   }
   reviewReport(p: Project, modelReview = '') {
-    return `# 专利初稿待确认清单\n\n${modelReview}\n\n## 程序检查\n${checkProject(p).map(f => `- [${f.level}] ${f.title}：${f.detail}`).join('\n')}\n\n## 方案缺口\n${(p.innovation?.missingInfo || []).map(s => '- ' + s).join('\n') || '- 请复核实施条件及证据完整性'}\n\n## 来源与状态\n- 共${p.facts.length}条事实，${p.facts.filter(f => f.confirmed).length}条由用户确认；机器提取结果不等于人工确认。\n- ${p.extractionIssues?.length || 0}项摘录/来源问题仍需核验。\n- 公开文献内容不是新增发明贡献的证明，需独立查新和确认差异。\n\n## 检索记录\n${p.researchNotes || '未完成现有技术检索。'}`
+    return `# 专利初稿待确认清单\n\n${modelReview}\n\n## 程序检查\n${checkProject(p).map(f => `- [${f.level}] ${f.title}：${f.detail}`).join('\n')}\n\n## 附图记录\n${(p.workflow?.logs || []).filter(log => ['附图待核验', '附图未生成', '附图待补充'].includes(log.stage)).map(log => '- ' + log.message).join('\n') || `共${p.figures.length}张实际附图，仍需核对图文关系。`}\n\n## 方案缺口\n${(p.innovation?.missingInfo || []).map(s => '- ' + s).join('\n') || '- 请复核实施条件及证据完整性'}\n\n## 来源与状态\n- 共${p.facts.length}条事实，${p.facts.filter(f => f.confirmed).length}条由用户确认；机器提取结果不等于人工确认。\n- ${p.extractionIssues?.length || 0}项摘录/来源问题仍需核验。\n- 公开文献内容不是新增发明贡献的证明，需独立查新和确认差异。\n\n## 检索记录\n${p.researchNotes || '未完成现有技术检索。'}`
   }
   async exportDraft(p: Project, internal = false): Promise<string> {
     if (!internal) this.idle()
@@ -258,7 +276,11 @@ export class PatentService {
     const path = join(root, safeName(p.title || p.name) + '-专利初稿.docx')
     await writeFile(path, await buildDocx({ ...p, name: p.title || p.name }))
     await writeFile(join(root, '待确认清单.md'), p.workflow?.report || this.reviewReport(p), 'utf8')
-    for (let i = 0; i < p.figures.length; i++) if (p.figures[i].svg) await writeFile(join(root, `图${i + 1}.svg`), p.figures[i].svg!, 'utf8')
+    for (let i = 0; i < p.figures.length; i++) {
+      const figure = p.figures[i]
+      if (figure.svg) await writeFile(join(root, `图${i + 1}.svg`), figure.svg, 'utf8')
+      if (figure.spec) await writeFile(join(root, `图${i + 1}.figure.json`), JSON.stringify(figure.spec, null, 2), 'utf8')
+    }
     return path
   }
 }

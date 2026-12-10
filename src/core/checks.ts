@@ -1,5 +1,6 @@
 import type { Project, Finding } from '../shared/types'
 import { contextHash, assertDraftReady } from './project'
+import { usableFacts } from './evidence'
 export function checkProject(p: Project): Finding[] {
   const out: Finding[] = []
   const add = (code: string, level: Finding['level'], title: string, detail: string) => out.push({ code, level, title, detail })
@@ -37,6 +38,12 @@ export function checkProject(p: Project): Finding[] {
   }
   const cited = new Set([...p.drafts.specification.matchAll(/图\s*(\d+)/g)].map(m => +m[1]))
   for (const n of cited) if (n > p.figures.length || n < 1) add('figure-reference', 'error', `正文引用的图 ${n} 不存在`, '补充该图或修正图号，不要求固定附图数量。')
+  const available = new Set(usableFacts(p).map(f => f.id))
+  p.figures.forEach((figure, i) => {
+    if (p.drafts.specification.trim() && !cited.has(i + 1)) add('figure-unmentioned', 'warning', `图${i + 1}尚未在说明书中引用`, '检查附图说明、具体实施方式与当前图号是否对应。')
+    const links = [...(figure.spec?.sourceFactIds || []), ...(figure.spec?.kind === 'flow' || figure.spec?.kind === 'apparatus' ? figure.spec.nodes.flatMap(node => node.sourceFactIds || []) : [])]
+    if (links.some(id => !available.has(id))) add('figure-source', 'warning', `图${i + 1}的关联事实需重新核验`, '部分事实已移除、未确认或来源失效；核对图中参数、结构及出处后更新关联。')
+  })
   add('professional-review', 'info', '需要人工完成的专业审查', '程序检查覆盖格式和部分一致性；充分公开、支持性、创造性、单一性及保护范围仍需专业复核。')
   return out
 }

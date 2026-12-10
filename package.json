@@ -1,6 +1,6 @@
 {
   "name": "zhiyan-patent-workbench",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "private": true,
   "description": "知研 · 本地专利写作工作台",
   "author": "Local Patent Workbench",
@@ -20,10 +20,17 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "@napi-rs/canvas": "0.1.80",
+    "@rdkit/rdkit": "2026.9.3",
+    "@xyflow/react": "13.0.3",
     "docx": "9.16.2",
+    "elkjs": "0.12.2",
+    "events": "3.3.0",
+    "ketcher-react": "3.20.0",
+    "ketcher-standalone": "3.20.0",
     "lucide-react": "1.89.0",
     "mammoth": "1.13.1",
     "pdf-parse": "2.4.5",
+    "plotly.js-basic-dist-min": "4.3.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
@@ -53,7 +60,8 @@
     "files": [
       "out/**/*",
       "package.json",
-      "resources/patent-skill/**/*"
+      "resources/patent-skill/**/*",
+      "resources/third-party/**/*"
     ],
     "win": {
       "target": "portable",
@@ -64,7 +72,8 @@
     },
     "asarUnpack": [
       "node_modules/@napi-rs/**/*",
-      "node_modules/pdfjs-dist/**/*"
+      "node_modules/pdfjs-dist/**/*",
+      "node_modules/@rdkit/**/*"
     ],
     "electronDist": "node_modules/electron/dist"
   }

@@ -5,7 +5,7 @@ import builderRules from '../../resources/patent-skill/rules/disclosure_builder.
 import checkRules from '../../resources/patent-skill/rules/disclosure_self_check.md?raw'
 import searchRules from '../../resources/patent-skill/rules/prior_art_search.md?raw'
 import templateRules from '../../resources/patent-skill/rules/template_reference.md?raw'
-import { compactEvidenceQuote, findUnsupportedEvidenceAtom, locateEvidenceQuote } from './evidence'
+import { compactEvidenceQuote, usableFacts } from './evidence'
 
 export function getSkillInfo(): SkillInfo {
   return { name: 'patent-disclosure-skill', version: '4.1.0', license: 'MIT', features: ['材料扫描与出处定位', '候选专利点与三个标题', '技术交底与领域术语', '参数/公式/支撑一致性自检', '轻量查新策略', '材料化学证据边界；无需Python', 'workbench adapter 1'] }
@@ -22,18 +22,11 @@ const titleSchema = `返回纯JSON，恰好3个不同标题，格式：{"titles"
 
 function context(project: Project): string {
   const enabled = project.documents.filter(document => document.included !== false)
-  const facts = project.facts.filter(fact => {
-    if (fact.verification === 'unmatched') return false
-    if (fact.sourceId === 'manual') return fact.confirmed
-    if (!(fact.confirmed || fact.verification === 'matched')) return false
-    const document = enabled.find(document => document.id === fact.sourceId)
-    const source = fact.sourceId === 'brief' ? project.brief : fact.page ? document?.pages?.find(page => page.page === fact.page)?.text : document?.text || document?.pages?.map(page => page.text).join('\n')
-    return !!source && !!fact.quote.trim() && locateEvidenceQuote(fact.quote, source) !== undefined && findUnsupportedEvidenceAtom(fact.text, fact.quote) === undefined
-  }).map(fact => {
+  const facts = usableFacts(project).map(fact => {
     const quote = compactEvidenceQuote(fact.text, fact.quote)
     return { id: fact.id, text: fact.text, quote, quoteExcerpt: quote !== fact.quote, sourceId: fact.sourceId, sourceRole: fact.sourceId === 'brief' || fact.sourceId === 'manual' ? 'own' : enabled.find(document => document.id === fact.sourceId)?.role ?? 'unknown', confirmed: fact.confirmed, verification: fact.verification }
   })
-  return JSON.stringify({ title: project.title || project.name, brief: project.brief.slice(0, 8000), sources: enabled.map(document => ({ sourceId: document.id, name: document.name, role: document.role ?? 'unknown' })), facts, innovation: project.innovation, references: project.references.map(reference => ({ title: reference.title, publication: reference.publication, url: reference.url, verified: reference.verified, text: reference.text.slice(0, 5000) })), researchNotes: project.researchNotes, figures: project.figures.map((figure, index) => ({ number: index + 1, title: figure.title, abstractFigure: figure.abstractFigure })) })
+  return JSON.stringify({ title: project.title || project.name, brief: project.brief.slice(0, 8000), sources: enabled.map(document => ({ sourceId: document.id, name: document.name, role: document.role ?? 'unknown' })), facts, innovation: project.innovation, references: project.references.map(reference => ({ title: reference.title, publication: reference.publication, url: reference.url, verified: reference.verified, text: reference.text.slice(0, 5000) })), researchNotes: project.researchNotes, figures: project.figures.map((figure, index) => ({ number: index + 1, title: figure.title, abstractFigure: figure.abstractFigure, structure: figure.spec?.kind === 'flow' || figure.spec?.kind === 'apparatus' ? figure.spec : figure.spec?.kind === 'chemical' ? figure.spec : figure.spec?.kind === 'chart' ? { kind: 'chart', xLabel: figure.spec.xLabel, yLabel: figure.spec.yLabel, series: figure.spec.series.map(s => ({ name: s.name, points: s.points.length })), sourceFactIds: figure.spec.sourceFactIds } : undefined })) })
 }
 
 export function buildWorkflowPrompt(project: Project, stage: string, segments: SourceSegment[] = []): string {
@@ -43,6 +36,7 @@ export function buildWorkflowPrompt(project: Project, stage: string, segments: S
   }
   const section = stage.replace(/^specification[:.\/-]/, '')
   const instructions: Record<string, string> = {
+    figurePlan: '规划最多6张实际需要的黑白专利附图，只返回纯JSON：{"figures":[]}。每图都含title、sourceFactIds（案件数据中真实fact.id）、kind。flow/apparatus图还含direction:"DOWN"或"RIGHT"、nodes:[{id,label,shape,sourceFactIds}]、edges:[{id,source,target,label}]。shape可为process/decision/startEnd，装置可用reactor/vessel/pump/light/gas/filter/collector；设备仅表达原文明确支持的连接，不编造结构。chemical图仅当原始事实明确给出完整SMILES或MOL时才输出，含smiles或molblock；严禁凭分子名称、化学式推测结构。每图最多40节点。只简明表达有来源的步骤、分支或连接，保留真实化学式与数值，未给参数不得补写。禁止chart，不生成或拟合实验曲线。没有适用图则空数组。不要输出SVG、坐标、图像或Markdown。',
     analysis: `结合多个来源分析候选专利点，区分已公开知识、用户自有方案、既有草稿与来源不明的改进建议。给出恰好3个有区别且忠实于资料的标题及理由，以及一条优先保护主线。${titleSchema}`,
     titles: `根据本次输入和附加修改要求推荐恰好3个新的候选标题及理由，避免只有修饰词不同。名称对应真实的材料、制备、用途或装置对象，不强制套方法及系统。${titleSchema}`,
     claims: '撰写权利要求书正文，逐项独立起段，以“1. ”编号。依据实际资料选择产品/组合物/制备方法/用途等适合类别；先明确必要特征和共同技术构思，再安排逐层退守。从属项只引用在前项，不机械限制项数、不凑项。必要特征缺失时使用具体【待补充】并保留为待审核稿；公开参考资料不能自动作为自己的发明特征。所有范围、配比、结构和参数均需有证据支撑，不扩大为无依据范围。',

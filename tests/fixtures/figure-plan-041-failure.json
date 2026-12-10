@@ -1,0 +1,197 @@
+{
+  "brief": "【MCP测试用合成技术方案，非实际发明或实验】一种基于连续确认与独立故障标志的设备温度告警方法。控制器启动先将温度告警和故障标志均关闭，进入计数、解除计数、无效连续计数、故障恢复计数均清零，然后每隔2秒采样。传感器成功返回且数值处于闭区间[-40,125]摄氏度为有效，否则无效。未告警时，解除计数始终为零：每次有效且温度达到或超过60摄氏度，进入计数加1，连续3次满足后进入告警并将进入和解除两种计数清零；否则进入计数清零。告警时，进入计数始终为零：每次有效且温度低于55摄氏度，解除计数加1，连续5次满足后解除告警并清零进入和解除两种计数；否则解除计数清零。因此有效温度处于[55,60)区间时无论原告警状态如何均维持原温度告警状态且两种计数清零。无效采样维持原温度告警状态并清零进入和解除两种计数。每次无效采样，无效连续计数加1；达到4时若故障标志尚未开启则开启故障提示并将故障恢复计数清零，达到4之后无效连续计数仍逐次加1，不饱和、不回绕、不自动清零；任意有效采样将无效连续计数清零。故障开启期间每次有效采样，故障恢复计数加1，连续3次有效后关闭故障标志并将故障恢复计数清零；期间任意无效采样将故障恢复计数清零。故障未开启时故障恢复计数始终为零。传感器故障提示就是故障标志的输出，二者同一状态量。故障标志与温度告警是独立通道，故障开关不额外清零温度计数，故障存在时有效和无效采样仍执行上述全部温度告警规则。每次采样后记录采样时间、原始值、有效性、温度告警状态、故障标志、四种计数与状态切换原因。没有实体样机、实测数据、对比例或性能结论，未做现有技术检索。",
+  "documents": [
+    {
+      "id": "3322ff0a-a977-4d49-bc65-09220cc6a8c6",
+      "name": "经授权客户端提交的澄清答复",
+      "text": "问题：披露仅记载“控制器启动先将温度告警和故障标志均关闭，……然后每隔2秒采样”，未明确启动清零后的第一次采样是在启动时刻立即执行，还是在启动后等待2秒再执行；该先后会改变首次采样时间和计数起点，应如何确定？\n答复：合成测试材料编写者的补充定义（客户端来源，不是人工审核）：启动完成清零后等待2秒进行第一次采样，以后每隔2秒；第一次采样之前不产生采样记录。仅补充当前问题对应定义，不改动其他定义。",
+      "hash": "b5bcac36-640c-4f4c-bd04-3631440ab18c",
+      "importedAt": "2026-12-10T13:06:22.455Z",
+      "included": true,
+      "role": "own",
+      "clarificationId": "e02414ff-06c3-4757-8894-582ff49d466e"
+    },
+    {
+      "id": "96794144-cb22-49d1-9e48-b012384e0015",
+      "name": "经授权客户端提交的澄清答复",
+      "text": "问题：披露要求每次采样后记录“状态切换原因”，且故障标志与温度告警为独立通道；但未规定同一次有效采样同时触发温度告警状态切换和故障标志切换（例如故障开启期间连续第3次有效关闭故障，同时满足温度告警进入或解除条件）时，原因字段是并列记录两个原因、只记录一个主原因（若是，优先级如何），还是按两个通道分别记录。应采用哪种记录规则？\n答复：合成测试材料编写者的补充定义（客户端来源，不是人工审核）：每次采样记录两条独立原因字段：温度告警切换原因、故障标志切换原因。同一次采样同时触发两通道切换时两个原因都记录，不设优先级、不覆盖；某通道未切换则该字段记“无切换”。仅补充当前问题对应定义，不改动其他定义。",
+      "hash": "4e7abb5a-6e55-4afa-a84c-22f8dcd2820c",
+      "importedAt": "2026-12-10T13:06:22.455Z",
+      "included": true,
+      "role": "own",
+      "clarificationId": "9a4acb22-4dc0-457e-940e-7175941d82cf"
+    }
+  ],
+  "facts": [
+    {
+      "id": "1bf031c6-d5cc-4d90-831a-2d16da8bc95c",
+      "text": "机器提取待审核：披露文本自述为“MCP测试用合成技术方案，非实际发明或实验”。",
+      "sourceId": "brief",
+      "quote": "【MCP测试用合成技术方案，非实际发明或实验】",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "cffef213-5247-428b-a8d2-30b767da7c1d",
+      "text": "机器提取待审核：披露文本说明没有实体样机、实测数据、对比例或性能结论，且未做现有技术检索。",
+      "sourceId": "brief",
+      "quote": "没有实体样机、实测数据、对比例或性能结论，未做现有技术检索。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "7e032036-1399-4e0c-a130-03456e430f88",
+      "text": "机器提取待审核：披露文本描述一种基于连续确认与独立故障标志的设备温度告警方法。",
+      "sourceId": "brief",
+      "quote": "一种基于连续确认与独立故障标志的设备温度告警方法。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "5405e932-e9b7-4b67-adff-d27578f32cf2",
+      "text": "机器提取待审核：控制器启动时先将温度告警和故障标志均关闭，将进入计数、解除计数、无效连续计数、故障恢复计数均清零，然后每隔2秒采样。",
+      "sourceId": "brief",
+      "quote": "控制器启动先将温度告警和故障标志均关闭，进入计数、解除计数、无效连续计数、故障恢复计数均清零，然后每隔2秒采样。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "c4eff708-ffd8-4d25-8904-8f8a58a9c34b",
+      "text": "机器提取待审核：传感器成功返回且数值处于闭区间[-40,125]摄氏度时为有效，否则为无效。",
+      "sourceId": "brief",
+      "quote": "传感器成功返回且数值处于闭区间[-40,125]摄氏度为有效，否则无效。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "cdbd1d77-40d5-43e4-8611-c8c39ce796f8",
+      "text": "机器提取待审核：未告警时解除计数始终为零；每次有效且温度达到或超过60摄氏度，进入计数加1，连续3次满足后进入告警并将进入和解除两种计数清零；否则进入计数清零。",
+      "sourceId": "brief",
+      "quote": "未告警时，解除计数始终为零：每次有效且温度达到或超过60摄氏度，进入计数加1，连续3次满足后进入告警并将进入和解除两种计数清零；否则进入计数清零。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "d601a16c-539d-4ce6-9e9f-bcca323aac3a",
+      "text": "机器提取待审核：告警时进入计数始终为零；每次有效且温度低于55摄氏度，解除计数加1，连续5次满足后解除告警并清零进入和解除两种计数；否则解除计数清零。",
+      "sourceId": "brief",
+      "quote": "告警时，进入计数始终为零：每次有效且温度低于55摄氏度，解除计数加1，连续5次满足后解除告警并清零进入和解除两种计数；否则解除计数清零。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "a17420b6-1f4e-40ad-b71c-ffe2f5a4491a",
+      "text": "机器提取待审核：有效温度处于[55,60)区间时，无论原告警状态如何均维持原温度告警状态，且两种计数清零。",
+      "sourceId": "brief",
+      "quote": "因此有效温度处于[55,60)区间时无论原告警状态如何均维持原温度告警状态且两种计数清零。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "7f2ac555-76b3-4a7d-af27-261ecb50b3ff",
+      "text": "机器提取待审核：无效采样维持原温度告警状态并清零进入和解除两种计数。",
+      "sourceId": "brief",
+      "quote": "无效采样维持原温度告警状态并清零进入和解除两种计数。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "fd5cfa24-308d-4832-8acf-3fe3a6c786ff",
+      "text": "机器提取待审核：每次无效采样，无效连续计数加1；达到4时若故障标志尚未开启则开启故障提示并将故障恢复计数清零；达到4之后无效连续计数仍逐次加1，不饱和、不回绕、不自动清零；任意有效采样将无效连续计数清零。",
+      "sourceId": "brief",
+      "quote": "每次无效采样，无效连续计数加1；达到4时若故障标志尚未开启则开启故障提示并将故障恢复计数清零，达到4之后无效连续计数仍逐次加1，不饱和、不回绕、不自动清零；任意有效采样将无效连续计数清零。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "e4b4cabb-e557-467f-a7fa-93f5f992f7cc",
+      "text": "机器提取待审核：故障开启期间每次有效采样，故障恢复计数加1，连续3次有效后关闭故障标志并将故障恢复计数清零；期间任意无效采样将故障恢复计数清零。",
+      "sourceId": "brief",
+      "quote": "故障开启期间每次有效采样，故障恢复计数加1，连续3次有效后关闭故障标志并将故障恢复计数清零；期间任意无效采样将故障恢复计数清零。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "1b494172-e1ac-4243-9c6e-876a72386d7d",
+      "text": "机器提取待审核：故障未开启时，故障恢复计数始终为零。",
+      "sourceId": "brief",
+      "quote": "故障未开启时故障恢复计数始终为零。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "797f4dc5-d23a-4762-b889-6fe45d8aaabc",
+      "text": "机器提取待审核：传感器故障提示就是故障标志的输出，二者为同一状态量。",
+      "sourceId": "brief",
+      "quote": "传感器故障提示就是故障标志的输出，二者同一状态量。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "424d1f2a-c037-48f8-a86f-02eb61c0d033",
+      "text": "机器提取待审核：故障标志与温度告警为独立通道；故障开关不额外清零温度计数；故障存在时，有效和无效采样仍执行上述全部温度告警规则。",
+      "sourceId": "brief",
+      "quote": "故障标志与温度告警是独立通道，故障开关不额外清零温度计数，故障存在时有效和无效采样仍执行上述全部温度告警规则。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "a1c6010a-764b-4e5d-af51-9b1054192188",
+      "text": "机器提取待审核：每次采样后记录采样时间、原始值、有效性、温度告警状态、故障标志、四种计数与状态切换原因。",
+      "sourceId": "brief",
+      "quote": "每次采样后记录采样时间、原始值、有效性、温度告警状态、故障标志、四种计数与状态切换原因。",
+      "confirmed": false,
+      "verification": "matched",
+      "segmentId": "brief:text:0-681:25881859",
+      "sourceRole": "own"
+    },
+    {
+      "id": "1ba2472a-f82e-4a49-b967-7fb5e75c225b",
+      "text": "合成测试材料编写者的补充定义（客户端来源，不是人工审核）：启动完成清零后等待2秒进行第一次采样，以后每隔2秒；第一次采样之前不产生采样记录。仅补充当前问题对应定义，不改动其他定义。",
+      "sourceId": "3322ff0a-a977-4d49-bc65-09220cc6a8c6",
+      "quote": "问题：披露仅记载“控制器启动先将温度告警和故障标志均关闭，……然后每隔2秒采样”，未明确启动清零后的第一次采样是在启动时刻立即执行，还是在启动后等待2秒再执行；该先后会改变首次采样时间和计数起点，应如何确定？\n答复：合成测试材料编写者的补充定义（客户端来源，不是人工审核）：启动完成清零后等待2秒进行第一次采样，以后每隔2秒；第一次采样之前不产生采样记录。仅补充当前问题对应定义，不改动其他定义。",
+      "confirmed": false,
+      "verification": "matched",
+      "sourceRole": "own"
+    },
+    {
+      "id": "bfb0bd84-ddc2-4455-93c8-e4e5aad64477",
+      "text": "合成测试材料编写者的补充定义（客户端来源，不是人工审核）：每次采样记录两条独立原因字段：温度告警切换原因、故障标志切换原因。同一次采样同时触发两通道切换时两个原因都记录，不设优先级、不覆盖；某通道未切换则该字段记“无切换”。仅补充当前问题对应定义，不改动其他定义。",
+      "sourceId": "96794144-cb22-49d1-9e48-b012384e0015",
+      "quote": "问题：披露要求每次采样后记录“状态切换原因”，且故障标志与温度告警为独立通道；但未规定同一次有效采样同时触发温度告警状态切换和故障标志切换（例如故障开启期间连续第3次有效关闭故障，同时满足温度告警进入或解除条件）时，原因字段是并列记录两个原因、只记录一个主原因（若是，优先级如何），还是按两个通道分别记录。应采用哪种记录规则？\n答复：合成测试材料编写者的补充定义（客户端来源，不是人工审核）：每次采样记录两条独立原因字段：温度告警切换原因、故障标志切换原因。同一次采样同时触发两通道切换时两个原因都记录，不设优先级、不覆盖；某通道未切换则该字段记“无切换”。仅补充当前问题对应定义，不改动其他定义。",
+      "confirmed": false,
+      "verification": "matched",
+      "sourceRole": "own"
+    }
+  ],
+  "raw": "{\"figures\":[{\"title\":\"图1 温度告警与故障标志双通道总体流程\",\"kind\":\"flow\",\"direction\":\"DOWN\",\"sourceFactIds\":[\"7e032036-1399-4e0c-a130-03456e430f88\",\"5405e932-e9b7-4b67-adff-d27578f32cf2\",\"1ba2472a-f82e-4a49-b967-7fb5e75c225b\",\"c4eff708-ffd8-4d25-8904-8f8a58a9c34b\",\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\",\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\",\"a17420b6-1f4e-40ad-b71c-ffe2f5a4491a\",\"7f2ac555-76b3-4a7d-af27-261ecb50b3ff\",\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\",\"e4b4cabb-e557-467f-a7fa-93f5f992f7cc\",\"1b494172-e1ac-4243-9c6e-876a72386d7d\",\"a1c6010a-764b-4e5d-af51-9b1054192188\",\"bfb0bd84-ddc2-4455-93c8-e4e5aad64477\"],\"nodes\":[{\"id\":\"f1n1\",\"label\":\"控制器启动\",\"shape\":\"startEnd\",\"sourceFactIds\":[\"5405e932-e9b7-4b67-adff-d27578f32cf2\"]},{\"id\":\"f1n2\",\"label\":\"关闭温度告警和故障标志；进入计数、解除计数、无效连续计数、故障恢复计数清零\",\"shape\":\"process\",\"sourceFactIds\":[\"5405e932-e9b7-4b67-adff-d27578f32cf2\"]},{\"id\":\"f1n3\",\"label\":\"等待2秒进行第一次采样，以后每隔2秒采样\",\"shape\":\"process\",\"sourceFactIds\":[\"5405e932-e9b7-4b67-adff-d27578f32cf2\",\"1ba2472a-f82e-4a49-b967-7fb5e75c225b\"]},{\"id\":\"f1n4\",\"label\":\"传感器成功返回且温度值处于[-40,125]℃闭区间？\",\"shape\":\"decision\",\"sourceFactIds\":[\"c4eff708-ffd8-4d25-8904-8f8a58a9c34b\"]},{\"id\":\"f1n5\",\"label\":\"记为有效采样\",\"shape\":\"process\",\"sourceFactIds\":[\"c4eff708-ffd8-4d25-8904-8f8a58a9c34b\"]},{\"id\":\"f1n6\",\"label\":\"记为无效采样\",\"shape\":\"process\",\"sourceFactIds\":[\"c4eff708-ffd8-4d25-8904-8f8a58a9c34b\"]},{\"id\":\"f1n7\",\"label\":\"执行温度告警通道规则（进入、解除、[55,60)维持、无效维持）\",\"shape\":\"process\",\"sourceFactIds\":[\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\",\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\",\"a17420b6-1f4e-40ad-b71c-ffe2f5a4491a\",\"7f2ac555-76b3-4a7d-af27-261ecb50b3ff\"]},{\"id\":\"f1n8\",\"label\":\"执行故障通道规则（无效连续计数、故障开启、故障恢复）\",\"shape\":\"process\",\"sourceFactIds\":[\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\",\"e4b4cabb-e557-467f-a7fa-93f5f992f7cc\",\"1b494172-e1ac-4243-9c6e-876a72386d7d\"]},{\"id\":\"f1n9\",\"label\":\"记录采样时间、原始值、有效性、温度告警状态、故障标志、四种计数及两路切换原因\",\"shape\":\"process\",\"sourceFactIds\":[\"a1c6010a-764b-4e5d-af51-9b1054192188\",\"bfb0bd84-ddc2-4455-93c8-e4e5aad64477\"]},{\"id\":\"f1n10\",\"label\":\"等待下一次2秒采样\",\"shape\":\"process\",\"sourceFactIds\":[\"5405e932-e9b7-4b67-adff-d27578f32cf2\",\"1ba2472a-f82e-4a49-b967-7fb5e75c225b\"]}],\"edges\":[{\"id\":\"f1e1\",\"source\":\"f1n1\",\"target\":\"f1n2\",\"label\":\"启动\"},{\"id\":\"f1e2\",\"source\":\"f1n2\",\"target\":\"f1n3\",\"label\":\"清零后\"},{\"id\":\"f1e3\",\"source\":\"f1n3\",\"target\":\"f1n4\",\"label\":\"采样\"},{\"id\":\"f1e4\",\"source\":\"f1n4\",\"target\":\"f1n5\",\"label\":\"是\"},{\"id\":\"f1e5\",\"source\":\"f1n4\",\"target\":\"f1n6\",\"label\":\"否\"},{\"id\":\"f1e6\",\"source\":\"f1n5\",\"target\":\"f1n7\",\"label\":\"有效\"},{\"id\":\"f1e7\",\"source\":\"f1n6\",\"target\":\"f1n7\",\"label\":\"无效\"},{\"id\":\"f1e8\",\"source\":\"f1n5\",\"target\":\"f1n8\",\"label\":\"有效\"},{\"id\":\"f1e9\",\"source\":\"f1n6\",\"target\":\"f1n8\",\"label\":\"无效\"},{\"id\":\"f1e10\",\"source\":\"f1n7\",\"target\":\"f1n9\",\"label\":\"温度通道处理后\"},{\"id\":\"f1e11\",\"source\":\"f1n8\",\"target\":\"f1n9\",\"label\":\"故障通道处理后\"},{\"id\":\"f1e12\",\"source\":\"f1n9\",\"target\":\"f1n10\",\"label\":\"记录后\"},{\"id\":\"f1e13\",\"source\":\"f1n10\",\"target\":\"f1n3\",\"label\":\"循环采样\"}]},{\"title\":\"图2 未告警状态的温度告警进入规则\",\"kind\":\"flow\",\"direction\":\"DOWN\",\"sourceFactIds\":[\"5405e932-e9b7-4b67-adff-d27578f32cf2\",\"c4eff708-ffd8-4d25-8904-8f8a58a9c34b\",\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\",\"7f2ac555-76b3-4a7d-af27-261ecb50b3ff\"],\"nodes\":[{\"id\":\"f2n1\",\"label\":\"温度告警=未告警；解除计数=0\",\"shape\":\"startEnd\",\"sourceFactIds\":[\"5405e932-e9b7-4b67-adff-d27578f32cf2\",\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\"]},{\"id\":\"f2n2\",\"label\":\"当前采样为有效采样？\",\"shape\":\"decision\",\"sourceFactIds\":[\"c4eff708-ffd8-4d25-8904-8f8a58a9c34b\"]},{\"id\":\"f2n3\",\"label\":\"维持未告警；进入计数清零；解除计数保持为零\",\"shape\":\"process\",\"sourceFactIds\":[\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\",\"7f2ac555-76b3-4a7d-af27-261ecb50b3ff\"]},{\"id\":\"f2n4\",\"label\":\"温度值≥60℃？\",\"shape\":\"decision\",\"sourceFactIds\":[\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\"]},{\"id\":\"f2n5\",\"label\":\"进入计数清零；保持未告警\",\"shape\":\"process\",\"sourceFactIds\":[\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\"]},{\"id\":\"f2n6\",\"label\":\"进入计数加1\",\"shape\":\"process\",\"sourceFactIds\":[\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\"]},{\"id\":\"f2n7\",\"label\":\"进入计数达到3？\",\"shape\":\"decision\",\"sourceFactIds\":[\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\"]},{\"id\":\"f2n8\",\"label\":\"等待下一次采样，继续连续确认\",\"shape\":\"process\",\"sourceFactIds\":[\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\"]},{\"id\":\"f2n9\",\"label\":\"温度告警=告警；进入计数和解除计数清零\",\"shape\":\"process\",\"sourceFactIds\":[\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\"]}],\"edges\":[{\"id\":\"f2e1\",\"source\":\"f2n1\",\"target\":\"f2n2\",\"label\":\"采样\"},{\"id\":\"f2e2\",\"source\":\"f2n2\",\"target\":\"f2n3\",\"label\":\"否\"},{\"id\":\"f2e3\",\"source\":\"f2n2\",\"target\":\"f2n4\",\"label\":\"是\"},{\"id\":\"f2e4\",\"source\":\"f2n4\",\"target\":\"f2n5\",\"label\":\"否\"},{\"id\":\"f2e5\",\"source\":\"f2n4\",\"target\":\"f2n6\",\"label\":\"是\"},{\"id\":\"f2e6\",\"source\":\"f2n6\",\"target\":\"f2n7\",\"label\":\"加1后\"},{\"id\":\"f2e7\",\"source\":\"f2n7\",\"target\":\"f2n8\",\"label\":\"否\"},{\"id\":\"f2e8\",\"source\":\"f2n7\",\"target\":\"f2n9\",\"label\":\"是\"},{\"id\":\"f2e9\",\"source\":\"f2n8\",\"target\":\"f2n2\",\"label\":\"下一次采样\"}]},{\"title\":\"图3 告警状态的温度告警解除与回差维持规则\",\"kind\":\"flow\",\"direction\":\"DOWN\",\"sourceFactIds\":[\"5405e932-e9b7-4b67-adff-d27578f32cf2\",\"c4eff708-ffd8-4d25-8904-8f8a58a9c34b\",\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\",\"a17420b6-1f4e-40ad-b71c-ffe2f5a4491a\",\"7f2ac555-76b3-4a7d-af27-261ecb50b3ff\"],\"nodes\":[{\"id\":\"f3n1\",\"label\":\"温度告警=告警；进入计数=0\",\"shape\":\"startEnd\",\"sourceFactIds\":[\"5405e932-e9b7-4b67-adff-d27578f32cf2\",\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\"]},{\"id\":\"f3n2\",\"label\":\"当前采样为有效采样？\",\"shape\":\"decision\",\"sourceFactIds\":[\"c4eff708-ffd8-4d25-8904-8f8a58a9c34b\"]},{\"id\":\"f3n3\",\"label\":\"维持告警；进入计数和解除计数清零\",\"shape\":\"process\",\"sourceFactIds\":[\"7f2ac555-76b3-4a7d-af27-261ecb50b3ff\"]},{\"id\":\"f3n4\",\"label\":\"温度值<55℃？\",\"shape\":\"decision\",\"sourceFactIds\":[\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\"]},{\"id\":\"f3n5\",\"label\":\"维持告警；解除计数清零；若温度值处于[55,60)则进入计数和解除计数清零\",\"shape\":\"process\",\"sourceFactIds\":[\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\",\"a17420b6-1f4e-40ad-b71c-ffe2f5a4491a\"]},{\"id\":\"f3n6\",\"label\":\"解除计数加1\",\"shape\":\"process\",\"sourceFactIds\":[\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\"]},{\"id\":\"f3n7\",\"label\":\"解除计数达到5？\",\"shape\":\"decision\",\"sourceFactIds\":[\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\"]},{\"id\":\"f3n8\",\"label\":\"等待下一次采样，继续连续确认\",\"shape\":\"process\",\"sourceFactIds\":[\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\"]},{\"id\":\"f3n9\",\"label\":\"温度告警=未告警；进入计数和解除计数清零\",\"shape\":\"process\",\"sourceFactIds\":[\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\"]}],\"edges\":[{\"id\":\"f3e1\",\"source\":\"f3n1\",\"target\":\"f3n2\",\"label\":\"采样\"},{\"id\":\"f3e2\",\"source\":\"f3n2\",\"target\":\"f3n3\",\"label\":\"否\"},{\"id\":\"f3e3\",\"source\":\"f3n2\",\"target\":\"f3n4\",\"label\":\"是\"},{\"id\":\"f3e4\",\"source\":\"f3n4\",\"target\":\"f3n5\",\"label\":\"否\"},{\"id\":\"f3e5\",\"source\":\"f3n4\",\"target\":\"f3n6\",\"label\":\"是\"},{\"id\":\"f3e6\",\"source\":\"f3n6\",\"target\":\"f3n7\",\"label\":\"加1后\"},{\"id\":\"f3e7\",\"source\":\"f3n7\",\"target\":\"f3n8\",\"label\":\"否\"},{\"id\":\"f3e8\",\"source\":\"f3n7\",\"target\":\"f3n9\",\"label\":\"是\"},{\"id\":\"f3e9\",\"source\":\"f3n8\",\"target\":\"f3n2\",\"label\":\"下一次采样\"}]},{\"title\":\"图4 传感器故障标志开启与恢复规则\",\"kind\":\"flow\",\"direction\":\"DOWN\",\"sourceFactIds\":[\"5405e932-e9b7-4b67-adff-d27578f32cf2\",\"c4eff708-ffd8-4d25-8904-8f8a58a9c34b\",\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\",\"e4b4cabb-e557-467f-a7fa-93f5f992f7cc\",\"1b494172-e1ac-4243-9c6e-876a72386d7d\",\"797f4dc5-d23a-4762-b889-6fe45d8aaabc\"],\"nodes\":[{\"id\":\"f4n1\",\"label\":\"故障标志=关闭；无效连续计数=0；故障恢复计数=0\",\"shape\":\"startEnd\",\"sourceFactIds\":[\"5405e932-e9b7-4b67-adff-d27578f32cf2\",\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\",\"1b494172-e1ac-4243-9c6e-876a72386d7d\"]},{\"id\":\"f4n2\",\"label\":\"当前采样为有效采样？\",\"shape\":\"decision\",\"sourceFactIds\":[\"c4eff708-ffd8-4d25-8904-8f8a58a9c34b\"]},{\"id\":\"f4n3\",\"label\":\"无效连续计数加1；若故障标志开启，故障恢复计数清零\",\"shape\":\"process\",\"sourceFactIds\":[\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\",\"e4b4cabb-e557-467f-a7fa-93f5f992f7cc\"]},{\"id\":\"f4n4\",\"label\":\"无效连续计数达到4？\",\"shape\":\"decision\",\"sourceFactIds\":[\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\"]},{\"id\":\"f4n5\",\"label\":\"故障标志为关闭？\",\"shape\":\"decision\",\"sourceFactIds\":[\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\"]},{\"id\":\"f4n6\",\"label\":\"故障标志开启；传感器故障提示与故障标志为同一状态量；故障恢复计数清零\",\"shape\":\"process\",\"sourceFactIds\":[\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\",\"797f4dc5-d23a-4762-b889-6fe45d8aaabc\"]},{\"id\":\"f4n7\",\"label\":\"不重复开启；故障标志保持开启\",\"shape\":\"process\",\"sourceFactIds\":[\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\"]},{\"id\":\"f4n8\",\"label\":\"达到4后无效连续计数仍逐次加1，不饱和、不回绕、不自动清零\",\"shape\":\"process\",\"sourceFactIds\":[\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\"]},{\"id\":\"f4n9\",\"label\":\"无效连续计数清零\",\"shape\":\"process\",\"sourceFactIds\":[\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\"]},{\"id\":\"f4n10\",\"label\":\"故障标志为开启？\",\"shape\":\"decision\",\"sourceFactIds\":[\"1b494172-e1ac-4243-9c6e-876a72386d7d\",\"e4b4cabb-e557-467f-a7fa-93f5f992f7cc\"]},{\"id\":\"f4n11\",\"label\":\"故障恢复计数保持为零\",\"shape\":\"process\",\"sourceFactIds\":[\"1b494172-e1ac-4243-9c6e-876a72386d7d\"]},{\"id\":\"f4n12\",\"label\":\"故障恢复计数加1\",\"shape\":\"process\",\"sourceFactIds\":[\"e4b4cabb-e557-467f-a7fa-93f5f992f7cc\"]},{\"id\":\"f4n13\",\"label\":\"故障恢复计数达到3？\",\"shape\":\"decision\",\"sourceFactIds\":[\"e4b4cabb-e557-467f-a7fa-93f5f992f7cc\"]},{\"id\":\"f4n14\",\"label\":\"故障标志关闭；故障恢复计数清零；传感器故障提示与故障标志为同一状态量\",\"shape\":\"process\",\"sourceFactIds\":[\"e4b4cabb-e557-467f-a7fa-93f5f992f7cc\",\"797f4dc5-d23a-4762-b889-6fe45d8aaabc\"]},{\"id\":\"f4n15\",\"label\":\"等待下一次采样\",\"shape\":\"process\",\"sourceFactIds\":[\"5405e932-e9b7-4b67-adff-d27578f32cf2\"]}],\"edges\":[{\"id\":\"f4e1\",\"source\":\"f4n1\",\"target\":\"f4n2\",\"label\":\"采样\"},{\"id\":\"f4e2\",\"source\":\"f4n2\",\"target\":\"f4n3\",\"label\":\"否\"},{\"id\":\"f4e3\",\"source\":\"f4n2\",\"target\":\"f4n9\",\"label\":\"是\"},{\"id\":\"f4e4\",\"source\":\"f4n3\",\"target\":\"f4n4\",\"label\":\"无效计数加1后\"},{\"id\":\"f4e5\",\"source\":\"f4n4\",\"target\":\"f4n5\",\"label\":\"是\"},{\"id\":\"f4e6\",\"source\":\"f4n4\",\"target\":\"f4n15\",\"label\":\"否\"},{\"id\":\"f4e7\",\"source\":\"f4n5\",\"target\":\"f4n6\",\"label\":\"是\"},{\"id\":\"f4e8\",\"source\":\"f4n5\",\"target\":\"f4n7\",\"label\":\"否\"},{\"id\":\"f4e9\",\"source\":\"f4n6\",\"target\":\"f4n8\",\"label\":\"达到4后\"},{\"id\":\"f4e10\",\"source\":\"f4n7\",\"target\":\"f4n8\",\"label\":\"达到4后\"},{\"id\":\"f4e11\",\"source\":\"f4n8\",\"target\":\"f4n15\",\"label\":\"本次处理完成\"},{\"id\":\"f4e12\",\"source\":\"f4n9\",\"target\":\"f4n10\",\"label\":\"有效采样后\"},{\"id\":\"f4e13\",\"source\":\"f4n10\",\"target\":\"f4n11\",\"label\":\"否\"},{\"id\":\"f4e14\",\"source\":\"f4n10\",\"target\":\"f4n12\",\"label\":\"是\"},{\"id\":\"f4e15\",\"source\":\"f4n12\",\"target\":\"f4n13\",\"label\":\"加1后\"},{\"id\":\"f4e16\",\"source\":\"f4n13\",\"target\":\"f4n15\",\"label\":\"否\"},{\"id\":\"f4e17\",\"source\":\"f4n13\",\"target\":\"f4n14\",\"label\":\"是\"},{\"id\":\"f4e18\",\"source\":\"f4n11\",\"target\":\"f4n15\",\"label\":\"本次处理完成\"},{\"id\":\"f4e19\",\"source\":\"f4n14\",\"target\":\"f4n15\",\"label\":\"本次处理完成\"},{\"id\":\"f4e20\",\"source\":\"f4n15\",\"target\":\"f4n2\",\"label\":\"下一次采样\"}]},{\"title\":\"图5 温度告警与故障标志独立通道关系\",\"kind\":\"flow\",\"direction\":\"DOWN\",\"sourceFactIds\":[\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\",\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\",\"a17420b6-1f4e-40ad-b71c-ffe2f5a4491a\",\"7f2ac555-76b3-4a7d-af27-261ecb50b3ff\",\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\",\"e4b4cabb-e557-467f-a7fa-93f5f992f7cc\",\"797f4dc5-d23a-4762-b889-6fe45d8aaabc\",\"424d1f2a-c037-48f8-a86f-02eb61c0d033\"],\"nodes\":[{\"id\":\"f5n1\",\"label\":\"同一次采样\",\"shape\":\"startEnd\",\"sourceFactIds\":[\"7e032036-1399-4e0c-a130-03456e430f88\"]},{\"id\":\"f5n2\",\"label\":\"温度告警通道：未告警进入规则、告警解除规则、[55,60)维持、无效维持\",\"shape\":\"process\",\"sourceFactIds\":[\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\",\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\",\"a17420b6-1f4e-40ad-b71c-ffe2f5a4491a\",\"7f2ac555-76b3-4a7d-af27-261ecb50b3ff\"]},{\"id\":\"f5n3\",\"label\":\"故障通道：无效连续计数与故障恢复计数规则\",\"shape\":\"process\",\"sourceFactIds\":[\"fd5cfa24-308d-4832-8acf-3fe3a6c786ff\",\"e4b4cabb-e557-467f-a7fa-93f5f992f7cc\"]},{\"id\":\"f5n4\",\"label\":\"输出温度告警状态\",\"shape\":\"process\",\"sourceFactIds\":[\"cdbd1d77-40d5-43e4-8611-c8c39ce796f8\",\"d601a16c-539d-4ce6-9e9f-bcca323aac3a\"]},{\"id\":\"f5n5\",\"label\":\"输出故障标志/传感器故障提示（同一状态量）\",\"shape\":\"process\",\"sourceFactIds\":[\"797f4dc5-d23a-4762-b889-6fe45d8aaabc\"]},{\"id\":\"f5n6\",\"label\":\"独立通道约束\",\"shape\":\"process\",\"sourceFactIds\":[\"424d1f2a-c037-48f8-a86f-02eb61c0d033\"]}],\"edges\":[{\"id\":\"f5e1\",\"source\":\"f5n1\",\"target\":\"f5n2\",\"label\":\"执行温度规则\"},{\"id\":\"f5e2\",\"source\":\"f5n1\",\"target\":\"f5n3\",\"label\":\"执行故障规则\"},{\"id\":\"f5e3\",\"source\":\"f5n2\",\"target\":\"f5n4\",\"label\":\"更新\"},{\"id\":\"f5e4\",\"source\":\"f5n3\",\"target\":\"f5n5\",\"label\":\"更新\"},{\"id\":\"f5e5\",\"source\":\"f5n3\",\"target\":\"f5n6\",\"label\":\"施加约束\"},{\"id\":\"f5e6\",\"source\":\"f5n6\",\"target\":\"f5n2\",\"label\":\"故障开关不额外清零进入计数和解除计数；故障存在时仍执行温度告警全部规则\"}]},{\"title\":\"图6 采样记录字段与两条独立切换原因字段\",\"kind\":\"flow\",\"direction\":\"DOWN\",\"sourceFactIds\":[\"a1c6010a-764b-4e5d-af51-9b1054192188\",\"bfb0bd84-ddc2-4455-93c8-e4e5aad64477\"],\"nodes\":[{\"id\":\"f6n1\",\"label\":\"每次采样后\",\"shape\":\"startEnd\",\"sourceFactIds\":[\"a1c6010a-764b-4e5d-af51-9b1054192188\"]},{\"id\":\"f6n2\",\"label\":\"记录采样时间、原始值、有效性、温度告警状态、故障标志、进入计数、解除计数、无效连续计数、故障恢复计数\",\"shape\":\"process\",\"sourceFactIds\":[\"a1c6010a-764b-4e5d-af51-9b1054192188\"]},{\"id\":\"f6n3\",\"label\":\"记录温度告警切换原因字段\",\"shape\":\"process\",\"sourceFactIds\":[\"bfb0bd84-ddc2-4455-93c8-e4e5aad64477\"]},{\"id\":\"f6n4\",\"label\":\"记录故障标志切换原因字段\",\"shape\":\"process\",\"sourceFactIds\":[\"bfb0bd84-ddc2-4455-93c8-e4e5aad64477\"]},{\"id\":\"f6n5\",\"label\":\"同一次采样是否同时触发温度告警状态切换和故障标志切换？\",\"shape\":\"decision\",\"sourceFactIds\":[\"bfb0bd84-ddc2-4455-93c8-e4e5aad64477\"]},{\"id\":\"f6n6\",\"label\":\"两个原因均记录，不设优先级、不覆盖\",\"shape\":\"process\",\"sourceFactIds\":[\"bfb0bd84-ddc2-4455-93c8-e4e5aad64477\"]},{\"id\":\"f6n7\",\"label\":\"未切换通道对应字段记“无切换”；已切换通道记录对应切换原因\",\"shape\":\"process\",\"sourceFactIds\":[\"bfb0bd84-ddc2-4455-93c8-e4e5aad64477\"]},{\"id\":\"f6n8\",\"label\":\"完成本次采样记录\",\"shape\":\"startEnd\",\"sourceFactIds\":[\"a1c6010a-764b-4e5d-af51-9b1054192188\"]}],\"edges\":[{\"id\":\"f6e1\",\"source\":\"f6n1\",\"target\":\"f6n2\",\"label\":\"记录采样数据\"},{\"id\":\"f6e2\",\"source\":\"f6n2\",\"target\":\"f6n3\",\"label\":\"记录原因\"},{\"id\":\"f6e3\",\"source\":\"f6n3\",\"target\":\"f6n4\",\"label\":\"独立字段\"},{\"id\":\"f6e4\",\"source\":\"f6n4\",\"target\":\"f6n5\",\"label\":\"判断\"},{\"id\":\"f6e5\",\"source\":\"f6n5\",\"target\":\"f6n6\",\"label\":\"是\"},{\"id\":\"f6e6\",\"source\":\"f6n5\",\"target\":\"f6n7\",\"label\":\"否\"},{\"id\":\"f6e7\",\"source\":\"f6n6\",\"target\":\"f6n8\",\"label\":\"记录后\"},{\"id\":\"f6e8\",\"source\":\"f6n7\",\"target\":\"f6n8\",\"label\":\"记录后\"}]}]}",
+  "oldReason": "附图候选3：图标题中数值、单位或化学式无出处：3\n附图候选5：节点引用了未知事实或未列入本图的事实\n附图候选6：图标题中数值、单位或化学式无出处：6"
+}

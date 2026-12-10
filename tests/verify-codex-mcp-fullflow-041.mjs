@@ -1,0 +1,43 @@
+import { readFile, writeFile, stat } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import assert from 'node:assert/strict'
+import JSZip from 'jszip'
+const root=resolve('outputs/codex-mcp-fullflow-041')
+const result=JSON.parse(await readFile(join(root,'结果.json'),'utf8'))
+const project=JSON.parse(await readFile(join(root,'项目备份.json'),'utf8'))
+const events=((await readFile(join(root,'Codex运行日志.jsonl'),'utf8'))+'\n'+(await readFile(join(root,'Codex续跑日志.jsonl'),'utf8'))+'\n'+(await readFile(join(root,'Codex修复续跑日志.jsonl'),'utf8'))+'\n'+(await readFile(join(root,'Codex图文复核日志.jsonl'),'utf8'))).split('\n').flatMap(line=>{try{return[JSON.parse(line)]}catch{return[]}})
+const calls=events.filter(e=>e.type==='item.completed'&&e.item?.type==='mcp_tool_call').map(e=>{let value;try{value=JSON.parse(e.item.result?.content?.find(c=>c.type==='text')?.text||'{}')}catch{};return{tool:e.item.tool,arguments:e.item.arguments,status:e.item.status,error:e.item.error,isError:e.item.result?.isError,value}})
+const of=name=>calls.filter(c=>c.tool===name)
+assert.equal(of('create_project').length,1)
+assert.equal(of('generate_patent').length,3)
+assert(of('generate_patent').slice(1).every(c=>c.arguments.resume===true))
+assert.equal(of('answer_clarifications').length,1)
+assert.equal(of('answer_clarifications')[0].arguments.projectId,project.id)
+assert.equal(of('answer_clarifications')[0].arguments.answers.length,2)
+assert.equal(of('create_project')[0].value.id,project.id)
+assert.equal(of('generate_patent')[0].arguments.projectId,project.id)
+assert.equal(of('review_project').length,1)
+const jobs=[...of('generate_patent'),...of('review_project')].map(c=>c.value)
+const job=jobs.at(-1)
+assert(of('get_task').length>=2)
+assert(of('get_task').every(c=>jobs.some(j=>c.arguments.taskId===j.id)))
+assert(of('get_task').some(c=>c.value.status==='running'))
+assert(of('get_task').some(c=>c.value.status==='awaiting_input'))
+assert.equal(of('get_task').at(-1).value.status,'completed')
+assert(project.clarifications.questions.every(q=>q.answer && q.origin==='mcp'))
+assert(project.facts.every(f=>!f.confirmed))
+for(const tool of ['get_project','check_project','export_docx']){assert(of(tool).length>=1);assert(of(tool).every(c=>c.arguments.projectId===project.id))}
+assert(calls.every(c=>c.status==='completed'&&!c.error&&!c.isError))
+assert.equal(result.version,'0.4.1')
+assert.notEqual(project.quality?.status,'human_confirmed')
+assert(project.figures.length>0,'No usable real figures generated')
+assert(project.clarifications && project.clarifications.questions.every(q=>q.answer))
+const exported=of('export_docx').at(-1).value.path
+assert((await stat(exported)).size>1000)
+const zip=await JSZip.loadAsync(await readFile(join(root,'MCP生成-专利初稿.docx')))
+const xml=await zip.file('word/document.xml').async('string')
+for(const title of ['权利要求书','说明书摘要','说明书'])assert(xml.includes(title))
+const trace={ok:true,version:result.version,quality:project.quality,rejectedOutputs:(project.rejectedOutputs||[]).map(r=>({stage:r.stage,reason:r.reason})),projectId:project.id,taskId:job.id,createCalls:1,initialGenerateCalls:1,resumeGenerateCalls:2,clarificationAnswerCalls:1,reviewProjectCalls:1,progressQueries:of('get_task').length,stages:[...new Set(of('get_task').map(c=>c.value.stage))],taskStatuses:[...new Set(of('get_task').map(c=>c.value.status))],exportPath:exported,wordBytes:(await stat(exported)).size,patentApiCalls:project.runs.length,inputTokens:project.runs.reduce((n,r)=>n+r.inputTokens,0),outputTokens:project.runs.reduce((n,r)=>n+r.outputTokens,0),figureIssues:project.workflow.logs.filter(l=>['附图待补充','附图待核验','附图未生成'].includes(l.stage)),warnings:of('check_project').at(-1).value,video:result.videos[0]}
+await writeFile(join(root,'完整链路验证.json'),JSON.stringify(trace,null,2))
+await writeFile(join(root,'测试报告.md'),`# 0.4.1 Codex MCP 完整成稿复测\n\n测试项目：${project.title}\n\n从空的隔离项目目录开始，真实Codex CLI通过MCP执行create_project → generate_patent → get_task持续查询 → get_project/check_project → export_docx。新建与首次生成各1次，遇到2个关键技术问题暂停后，测试材料编写者明确补充定义，由Codex通过answer_clarifications提交（origin=mcp，非人工审核），再resume:true续跑；开发验证中遇到旧图号错误后，修复程序并第二次从检查点续跑。没有重新创建项目或重复提取，get_task共${trace.progressQueries}次，状态经历awaiting_input及一次图号校验failed，修复续跑后进入completed，所有项目ID一致，每次进度查询均对应正确的后台任务ID。导出Word实物已检查，包含三份正文。\n\n生成${project.facts.length}条事实、${project.figures.length}张附图。专利模型API调用${trace.patentApiCalls}次，供应商返回输入${trace.inputTokens}、输出${trace.outputTokens} tokens；未估算费用。录屏为真实Codex CLI日志窗口2fps采样，分为初次运行、澄清续跑、图号修复续跑及最终图文复核四段，保留两次启动、MCP调用和进度等待；段间有准备补充定义及修复程序的间隔，无模拟业务接口。\n\n使用合成温度告警技术披露，没有实测数据，未联网查新，不代表可授权性。检查告警和附图规划问题完整保留在完整链路验证.json。Codex全局配置未修改，仅临时开放本次测试所需的MCP工具（续跑阶段额外开放answer_clarifications）。CLI曾报告本地命令辅助环境不可用，所有业务步骤仍经MCP完成。\n`)
+console.log(JSON.stringify({ok:trace.ok,progressQueries:trace.progressQueries,patentApiCalls:trace.patentApiCalls,quality:trace.quality.status,errorCount:trace.quality.issues.filter(i=>i.level==='error').length,figureIssues:trace.figureIssues.length}))

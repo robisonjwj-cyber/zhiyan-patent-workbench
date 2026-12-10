@@ -10,7 +10,7 @@ import { callModel } from './model'
 import { extractDocument } from './documents'
 import { buildDocx } from './export'
 import { materialHash, resumeHash, parseAnalysis, mergeFacts, draftEvidence } from './workflow'
-import { parseAutomaticFigurePlan } from '../core/figure-plan'
+import { parseAutomaticFigurePlan, unnumberedFigureTitle } from '../core/figure-plan'
 import { renderFigure } from './figure-renderer'
 import { assessQuality, validateStageOutput, parseClarificationQuestions, qualityFingerprint } from '../core/quality'
 import { parseReviewResult } from '../core/review-result'
@@ -244,32 +244,76 @@ export class PatentService {
       }
       await checkpoint('analysis')
     }
-    const structured=async<T>(stage:string,parse:(text:string)=>T,promptProject=p):Promise<T>=>{
-      let text=(await ask(stage,undefined,'',false,promptProject)).text
-      for(let i=0;i<2;i++){try{return parse(text)}catch(e:any){await rejectOutput(stage,text,e.message);if(i===1)throw e;text=(await ask(stage,undefined,`${options.instructions||''}\n仅重试一次：${e.message}。严格按本阶段JSON结构返回，不使用Markdown、不返回其他阶段。`,false,promptProject)).text}}
+    const structured=async<T>(stage:string,parse:(text:string)=>T,promptProject=p,extra=''):Promise<T>=>{
+      let text=(await ask(stage,undefined,extra,false,promptProject)).text
+      for(let i=0;i<2;i++){try{return parse(text)}catch(e:any){await rejectOutput(stage,text,e.message);if(i===1)throw e;text=(await ask(stage,undefined,`${options.instructions||''}\n${extra}\n仅重试一次：${e.message}。严格按本阶段JSON结构返回，不使用Markdown、不返回其他阶段。`,false,promptProject)).text}}
       throw new Error('结构化结果无效')
     }
     const consistency=async()=>{
       const review=await structured('review',parseReviewResult)
-      const candidate=structuredClone(p)
       let report=review.summary;let finalIssues=review.issues
-      const correctiveIssues:typeof finalIssues=[];let applied=false
+      const correctiveIssues:(typeof finalIssues[number]&{rejectedCorrection?:true})[]=[]
       const pool=draftEvidence(p).map(f=>f.text+'\n'+f.quote).join('\n')+'\n'+Object.values(p.drafts).join('\n')
-      for(const kind of ['claims','specification','abstract'] as DraftKind[]){
-        const correction=review.corrections[kind];if(correction===undefined||correction===p.drafts[kind])continue
+      const prepare=async(result:ReturnType<typeof parseReviewResult>,base:Project)=>{
+        const candidate=structuredClone(base);let applied=false
+        for(const kind of ['claims','specification','abstract'] as DraftKind[]){
+        const correction=result.corrections[kind];if(correction===undefined||correction===base.drafts[kind])continue
         if(kind==='claims'){await rejectOutput('consistency-'+kind,correction,'最终复核不得自行改变已冻结的权利要求，需人工修改保护范围');correctiveIssues.push({kind,level:'error',detail:'最终复核建议改变权利要求，需人工决定，建议稿保留在未采纳响应中'});continue}
         const errors=validateStageOutput(kind,correction,p).filter(i=>i.level==='error')
         const unsupported=findUnsupportedEvidenceAtom(correction.replace(/【[^】]*】/g,'').replace(/图\s*\d+/g,'图').replace(/权利要求\s*\d+/g,'权利要求'),pool)
-        if(errors.length||unsupported){const reason=errors.map(i=>i.detail).join('；')+(unsupported?'；新增无依据数值/公式：'+unsupported:'');await rejectOutput('consistency-'+kind,correction,reason);correctiveIssues.push({kind,level:'error',detail:'最终修正未通过校验，原稿已保留：'+reason.slice(0,1500)});continue}
+        if(errors.length||unsupported){const reason=errors.map(i=>i.detail).join('；')+(unsupported?'；新增无依据数值/公式：'+unsupported:'');await rejectOutput('consistency-'+kind,correction,reason);correctiveIssues.push({kind,level:'error',rejectedCorrection:true,detail:'最终修正未通过校验，原稿已保留：'+reason.slice(0,1500)});continue}
         recordDraft(candidate,kind,correction,'一致性修正前版本');applied=true
+        }
+        const seen=new Set<string>()
+        for(const item of result.figureCorrections||[]){
+          try{
+            const index=candidate.figures.findIndex(f=>f.id===item.figureId),previous=candidate.figures[index]
+            if(seen.has(item.figureId))throw new Error('同一附图不能重复修正')
+            seen.add(item.figureId)
+            if(!previous?.spec||!['flow','apparatus'].includes(previous.spec.kind)||item.spec.kind!==previous.spec.kind)throw new Error('仅能修正现有可编辑流程/装置图，不得新增图、替换原图类型或改写实验数据')
+            if(unnumberedFigureTitle(item.spec.title)!==previous.title)throw new Error('附图名称及图号关系必须保持一致')
+            const plan=parseAutomaticFigurePlan(JSON.stringify({figures:[item.spec]}),p)
+            if(plan.issues.length||plan.specs.length!==1)throw new Error(plan.issues.join('；')||'无有效修正图')
+            if(JSON.stringify(plan.specs[0])===JSON.stringify(previous.spec))continue
+            const rendered=await renderFigure(plan.specs[0]);if(signal.aborted)throw new Error('任务已暂停')
+            await rejectOutput('prior-figure-consistency',JSON.stringify({id:previous.id,title:previous.title,spec:previous.spec}),'图文一致性修正前的可编辑源，候选须复核通过才采用')
+            candidate.figures[index]={...rendered,id:previous.id,abstractFigure:previous.abstractFigure};applied=true
+          }catch(e:any){
+            if(signal.aborted)throw e
+            await rejectOutput('consistency-figures',JSON.stringify(item),e.message)
+            correctiveIssues.push({kind:'specification',level:'error',rejectedCorrection:true,detail:'附图修正候选已拒绝：'+e.message})
+          }
+        }
+        return {candidate,applied}
       }
+      let {candidate,applied}=await prepare(review,p)
       if(applied){let verified:ReturnType<typeof parseReviewResult>
-        try{verified=await structured('verifyConsistency',parseReviewResult,candidate)}catch(error){for(const kind of ['specification','abstract'] as DraftKind[])if(candidate.drafts[kind]!==p.drafts[kind])await rejectOutput('unverified-consistency-'+kind,candidate.drafts[kind],'修正后复核未完成，候选保留且未覆盖原稿');throw error}
-        report+='\n\n## 修正后复核\n'+verified.summary;finalIssues=verified.issues
-        const suggestions=(['claims','specification','abstract'] as DraftKind[]).filter(kind=>verified.corrections[kind]&&verified.corrections[kind]!==candidate.drafts[kind])
-        if(!verified.issues.some(i=>i.level==='error')&&!suggestions.length){p.drafts=candidate.drafts;p.history=candidate.history;p.draftContexts=candidate.draftContexts}
-        else {for(const kind of ['specification','abstract'] as DraftKind[])if(candidate.drafts[kind]!==p.drafts[kind])await rejectOutput('unverified-consistency-'+kind,candidate.drafts[kind],'修正后复核未通过，候选未覆盖原稿');correctiveIssues.push({kind:'specification',level:'error',detail:'自动修正候选未通过复核，原稿保留，候选保留在未采纳输出中'})}
-        for(const kind of suggestions){await rejectOutput('verification-suggestion-'+kind,verified.corrections[kind]!,'已达到一次自动修正上限，后续建议保留为人工待办');correctiveIssues.push({kind,level:'error',detail:'修正后复核仍提出正文替换建议，已保留建议稿，需人工处理'})}
+        const retainCandidate=async(reason:string)=>{for(const kind of ['specification','abstract'] as DraftKind[])if(candidate.drafts[kind]!==p.drafts[kind])await rejectOutput('unverified-consistency-'+kind,candidate.drafts[kind],reason);if(JSON.stringify(candidate.figures)!==JSON.stringify(p.figures))await rejectOutput('unverified-consistency-figures',JSON.stringify(candidate.figures.map(f=>({id:f.id,title:f.title,spec:f.spec}))),reason)}
+        for(let attempt=0;;attempt++){
+          try{verified=await structured('verifyConsistency',parseReviewResult,candidate)}catch(error){await retainCandidate('修正后复核未完成，候选保留且未覆盖原稿');throw error}
+          report+='\n\n## 修正后复核'+(attempt+1)+'\n'+verified.summary
+          const errors=verified.issues.filter(i=>i.level==='error')
+          // Only one extra targeted pass. Technical/claim decisions stay with the user.
+          if(attempt>0||!errors.length||errors.some(i=>i.kind==='claims')||correctiveIssues.some(i=>i.level==='error'&&!i.rejectedCorrection))break
+          await retainCandidate('首次修正后复核仍有问题：'+errors.map(i=>i.detail).join('；')+'；保留候选并仅定向重修一次')
+          await progress('针对一致性问题修正',93,'按剩余问题修正一次，权利要求保持冻结')
+          const repair=await structured('repairConsistency',parseReviewResult,candidate,'[本轮必须逐项解决的剩余问题]\n'+JSON.stringify(verified.issues)+'\n不得只修措辞却保留已指出的规则矛盾；无法依据披露与补充答复消除的技术歧义必须保留error，不能猜测。')
+          report+='\n\n## 定向重修\n'+repair.summary
+          for(const issue of repair.issues)if(issue.level==='error'&&issue.kind==='claims')correctiveIssues.push(issue)
+          const next=await prepare(repair,candidate)
+          if(!next.applied)break
+          candidate=next.candidate
+        }
+        finalIssues=verified!.issues
+        const suggestions=(['claims','specification','abstract'] as DraftKind[]).filter(kind=>verified!.corrections[kind]&&verified!.corrections[kind]!==candidate.drafts[kind])
+        const figureSuggestions=verified!.figureCorrections?.length||0
+        if(!verified!.issues.some(i=>i.level==='error')&&!suggestions.length&&!figureSuggestions){
+          p.drafts=candidate.drafts;p.history=candidate.history;p.draftContexts=candidate.draftContexts;p.figures=candidate.figures
+          for(const issue of correctiveIssues)if(issue.rejectedCorrection){issue.level='warning';issue.detail='无效修正候选已拒绝，实际保留版本已再次复核：'+issue.detail}
+        }
+        else {await retainCandidate('修正后复核未通过，候选未覆盖原稿');correctiveIssues.push({kind:'specification',level:'error',detail:'自动修正候选未通过复核，原稿保留，候选保留在未采纳输出中'})}
+        if(figureSuggestions)correctiveIssues.push({kind:'specification',level:'error',detail:'复核阶段仍要求替换附图，已达到修正上限，需人工处理'})
+        for(const kind of suggestions){await rejectOutput('verification-suggestion-'+kind,verified!.corrections[kind]!,'已达到自动修正上限，后续建议保留为人工待办');correctiveIssues.push({kind,level:'error',detail:'修正后复核仍提出正文替换建议，已保留建议稿，需人工处理'})}
       }
       finalIssues=[...finalIssues,...correctiveIssues]
       report+='\n\n## 一致性待办\n'+(finalIssues.map(i=>`- [${i.level}] ${i.kind}：${i.detail}`).join('\n')||'本轮自动复核未报告未解决的一致性问题，仍需人工核对。')
@@ -303,13 +347,35 @@ export class PatentService {
           await checkpoint('research')
         }
         if (!done('claims')) { await progress('权利要求书', 43, '组织必要特征、从属层级及待确认保护点'); const text = await validated('claims'); recordDraft(p, 'claims', text, '自动生成前版本'); await checkpoint('claims') }
+        // Legacy editable auto figures may contain candidate ordinals (e.g. 图4)
+        // after some candidates were rejected. The actual array defines numbering.
+        for(let i=0;i<p.figures.length;i++){
+          const previous=p.figures[i],spec=previous.spec
+          if(!spec||previous.title!==spec.title||unnumberedFigureTitle(spec.title)===spec.title)continue
+          const title=unnumberedFigureTitle(spec.title)
+          const rendered=await renderFigure({...spec,title})
+          if(signal.aborted)throw new Error('任务已暂停')
+          await rejectOutput('prior-figure-numbering',JSON.stringify({id:previous.id,title:previous.title,spec}),'旧候选图号前缀已移除，实际图号按当前顺序生成；旧可编辑源保留')
+          p.figures[i]={...rendered,id:previous.id,abstractFigure:previous.abstractFigure}
+          p.workflow!.completedSteps=p.workflow!.completedSteps.filter(step=>!['section-figures','abstract','review','export'].includes(step))
+          if(p.workflow!.sections)delete p.workflow!.sections.figures
+        }
         if (!done('figures')) {
           if (!p.figures.length) {
             const figureNote = (stage: string, message: string) => { p.workflow!.logs.push({ at: new Date().toISOString(), stage, message }); p.workflow!.logs = p.workflow!.logs.slice(-2000) }
             await progress('规划与绘制附图', 49, '根据可定位事实规划流程、装置或明确披露的化学结构')
             try {
-              const result = await ask('figurePlan'); const plan = parseAutomaticFigurePlan(result.text, p)
-              for (const issue of plan.issues) figureNote('附图待核验', issue)
+              let raw=(await ask('figurePlan')).text
+              let plan:ReturnType<typeof parseAutomaticFigurePlan>={specs:[],issues:[]}
+              for(let attempt=0;attempt<2;attempt++){
+                try{plan=parseAutomaticFigurePlan(raw,p)}catch(e:any){plan={specs:[],issues:[e.message]}}
+                for(const issue of plan.issues)figureNote('附图待核验',issue)
+                if(!plan.issues.length)break
+                await rejectOutput('figurePlan',raw,plan.issues.join('\n'))
+                // Keep partial valid plans; only retry if every candidate was rejected.
+                if(plan.specs.length||attempt===1)break
+                raw=(await ask('figurePlan',undefined,'[仅修正附图规划一次]\n'+plan.issues.join('\n')+'\n保留实际来源，禁止为了通过校验删除出处或改变阈值。计数只表达有据采样计数，不编造参数。失败JSON：\n'+raw.slice(0,60000))).text
+              }
               for (const spec of plan.specs) {
                 if (signal.aborted) throw new Error('任务已暂停')
                 try { const figure = await renderFigure(spec); figure.abstractFigure = !p.figures.length; p.figures.push(figure) }

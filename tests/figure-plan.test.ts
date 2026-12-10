@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { createProject } from '../src/core/project'
 import { parseAutomaticFigurePlan } from '../src/core/figure-plan'
 import { checkProject } from '../src/core/checks'
+import { readFileSync } from 'node:fs'
 
 function project() {
   const p = createProject('材料制备', '将原料于80℃加热。SMILES: CCO')
@@ -48,4 +49,52 @@ it('reports a figure whose linked fact was removed, and an unmentioned actual fi
   const checks = checkProject(p)
   expect(checks.some(c => c.code === 'figure-source')).toBe(true)
   expect(checks.some(c => c.code === 'figure-unmentioned')).toBe(true)
+})
+
+function counterProject() {
+  const p = createProject('温度告警', '温度达到60摄氏度时对连续有效采样计数，连续3次触发告警；无效采样使计数清零。')
+  p.facts = [{ id: 'count', sourceId: 'brief', text: p.brief, quote: p.brief, confirmed: false, verification: 'matched' }]
+  return p
+}
+const counterFlow = (label: string) => ({ ...flow, title: '温度告警流程', sourceFactIds: ['count'], nodes: [{ id: 'n', label, shape: 'process' }] })
+it.each(['温度≥60°C', '温度≥60℃', '连续有效采样计数+1', '连续有效采样计数加1', '无效采样：计数=0'])('accepts grounded notation without changing original label or source: %s', label => {
+  const p = counterProject(), brief = p.brief
+  const result = parseAutomaticFigurePlan(JSON.stringify({ figures: [counterFlow(label)] }), p)
+  expect(result.issues).toEqual([]); expect(result.specs).toHaveLength(1)
+  expect((result.specs[0] as any).nodes[0].label).toBe(label); expect(p.brief).toBe(brief)
+})
+it.each(['温度≥61°C', '温度≥60°F', '温度≥60K', '温度+1°C', '连续有效采样计数+2', '连续有效采样计数+10', '连续有效采样计数+1mol', '计数=9', '收率+1%', '计数+1 mol', '计数+1 ℃', '计数+1\n%', '计数=0 MPa'])('still rejects unsupported quantitative changes: %s', label => {
+  expect(parseAutomaticFigurePlan(JSON.stringify({ figures: [counterFlow(label)] }), counterProject()).specs).toHaveLength(0)
+})
+it('does not infer a counting algorithm from an unrelated physical process', () => {
+  const p = project()
+  expect(parseAutomaticFigurePlan(JSON.stringify({ figures: [{ ...flow, nodes: [{ id: 'n', label: '计数+1' }] }] }), p).specs).toHaveLength(0)
+})
+it('keeps each node quantitative check within its own cited facts', () => {
+  const p = counterProject(); p.brief += '另一个控制器的阈值为90摄氏度。'
+  p.facts.push({ ...p.facts[0], id: 'other', text: '另一个控制器的阈值为90摄氏度。', quote: '另一个控制器的阈值为90摄氏度。' })
+  const spec = { ...counterFlow('温度≥90°C'), sourceFactIds: ['count', 'other'] }
+  spec.nodes = [{ ...spec.nodes[0], sourceFactIds: ['count'] } as any]
+  expect(parseAutomaticFigurePlan(JSON.stringify({ figures: [spec] }), p).specs).toHaveLength(0)
+})
+it('treats a leading figure ordinal as layout metadata and retains scientific title values', () => {
+  const good = parseAutomaticFigurePlan(JSON.stringify({ figures: [{ ...flow, title: '图3：材料制备流程' }] }), project())
+  expect(good.issues).toEqual([]); expect(good.specs[0].title).toBe('材料制备流程')
+  expect(parseAutomaticFigurePlan(JSON.stringify({ figures: [{ ...flow, title: '图3：90℃制备流程' }] }), project()).specs).toHaveLength(0)
+  expect(parseAutomaticFigurePlan(JSON.stringify({ figures: [{ ...flow, title: '图99%收率' }] }), project()).specs).toHaveLength(0)
+})
+it('merges explicit valid node citations into the figure provenance without borrowing unrelated node evidence', () => {
+  const p = counterProject(); p.brief += '另一个控制器的阈值为90摄氏度。'
+  p.facts.push({ ...p.facts[0], id: 'other', text: '另一个控制器的阈值为90摄氏度。', quote: '另一个控制器的阈值为90摄氏度。' })
+  const spec = { ...counterFlow('温度≥90°C') }
+  spec.nodes = [{ ...spec.nodes[0], sourceFactIds: ['other'] } as any]
+  const result = parseAutomaticFigurePlan(JSON.stringify({ figures: [spec] }), p)
+  expect(result.issues).toEqual([]); expect(result.specs[0].sourceFactIds).toEqual(['count', 'other'])
+})
+it('replays all six actual API figure candidates with original source ids after notation and ordinal repair', () => {
+  const fixture=JSON.parse(readFileSync('tests/fixtures/figure-plan-041-failure.json','utf8'))
+  const p={...createProject('真实附图候选回归',fixture.brief),documents:fixture.documents,facts:fixture.facts}
+  const result=parseAutomaticFigurePlan(fixture.raw,p)
+  expect(result.issues).toEqual([]);expect(result.specs).toHaveLength(6)
+  expect(result.specs.every(s=>!/^图\d/.test(s.title))).toBe(true)
 })

@@ -1,0 +1,35 @@
+{
+  "version": "0.4.1",
+  "date": "2026-12-10",
+  "executable": "release/Zhiyan-Patent-Workbench-0.4.1-x64.exe",
+  "size": 178534204,
+  "sha256": "43ef9332b21e82a5e9e339e976781414e396e62cb0bcca3ea83db2c922fc6de9",
+  "tests": 264,
+  "typecheck": true,
+  "qualityDesktopChecks": 9,
+  "packageAssetsMatched": 30,
+  "portableLaunch": true,
+  "codeReview": "No Critical/Important findings;54 targeted tests passed",
+  "realApi": {
+    "quality": "awaiting_review",
+    "errors": 0,
+    "warnings": 52,
+    "figures": 3,
+    "sourceFacts": 17,
+    "modelCalls": 19,
+    "inputTokens": 281956,
+    "outputTokens": 179672,
+    "progressQueries": 47,
+    "claimsUnchanged": true,
+    "sourceFactsUnchanged": true,
+    "figureIdsPreserved": true,
+    "wordPixelsVerified": true,
+    "recordingSegmentsSeconds": [
+      195,
+      275,
+      672.5,
+      327
+    ]
+  },
+  "realApiReport": "outputs/codex-mcp-fullflow-041/测试报告.md"
+}

@@ -81,7 +81,7 @@ describe('local MCP controller', () => {
     const { server, dataRoot } = await controller()
     const started = await server.start()
     const { client } = await connect(started)
-    expect((await client.listTools()).tools).toHaveLength(11)
+    expect((await client.listTools()).tools).toHaveLength(13)
     expect(await server.shutdown()).toEqual({ enabled: false })
     await expect(fetch(started.endpoint!, { signal: AbortSignal.timeout(1000) })).rejects.toThrow()
     const saved = JSON.parse(await readFile(join(dataRoot, 'mcp.json'), 'utf8'))
@@ -110,8 +110,8 @@ describe('local MCP controller', () => {
     expect(other.transport.sessionId).not.toBe(transport.sessionId)
     const tools = await client.listTools()
     expect(tools.tools.map(tool => tool.name).sort()).toEqual([
-      'cancel_task', 'check_project', 'create_project', 'export_docx', 'extract_facts',
-      'generate_patent', 'get_project', 'get_task', 'import_documents', 'list_projects', 'recommend_titles'
+      'answer_clarifications', 'cancel_task', 'check_project', 'create_project', 'export_docx', 'extract_facts',
+      'generate_patent', 'get_project', 'get_task', 'import_documents', 'list_projects', 'recommend_titles', 'review_project'
     ])
     for (const [name, args] of [
       ['list_projects', {}], ['create_project', { brief: '材料' }], ['get_project', { projectId: 'p1' }],
@@ -129,7 +129,7 @@ describe('local MCP controller', () => {
     expect((await client.callTool({ name: 'get_project', arguments: {} })).isError).toBe(true)
     expect((await client.callTool({ name: 'export_docx', arguments: { projectId: 'p1', outputPath: 'C:/outside' } })).isError).toBe(true)
     await transport.terminateSession()
-    expect((await other.client.listTools()).tools).toHaveLength(11)
+    expect((await other.client.listTools()).tools).toHaveLength(13)
     await server.stop()
     await expect(other.client.listTools()).rejects.toThrow()
   })
@@ -195,7 +195,7 @@ describe('local MCP controller', () => {
     await new Promise(resolve => setTimeout(resolve, 300))
     expect((await post(status, { 'mcp-session-id': abandonedId }, JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }))).status).toBe(404)
     const replacement = await connect(status)
-    expect((await replacement.client.listTools()).tools).toHaveLength(11)
+    expect((await replacement.client.listTools()).tools).toHaveLength(13)
   })
 
   it('bounds initialized sessions while unauthorized and failed initialization requests consume no capacity', async () => {
@@ -207,10 +207,10 @@ describe('local MCP controller', () => {
     const first = await connect(status)
     expect((await post(status, {}, initialization)).status).toBe(503)
     expect((await post(status, { Authorization: 'Bearer wrong' }, initialization)).status).toBe(401)
-    expect((await first.client.listTools()).tools).toHaveLength(11)
+    expect((await first.client.listTools()).tools).toHaveLength(13)
     await first.transport.terminateSession()
     const next = await connect(status)
-    expect((await next.client.listTools()).tools).toHaveLength(11)
+    expect((await next.client.listTools()).tools).toHaveLength(13)
   })
 
   it('closes an idle SDK SSE stream from its cleanup timer without another request', async () => {

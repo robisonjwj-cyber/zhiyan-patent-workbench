@@ -1,16 +1,21 @@
 import type { FigureSpec, GraphFigureSpec } from './figure-types'
 export type McpClient = 'codex' | 'workbuddy'
 export type DraftKind = 'claims' | 'specification' | 'abstract'
-export type TaskKind = 'facts' | DraftKind | 'research' | 'titles' | 'automatic'
+export type TaskKind = 'facts' | DraftKind | 'research' | 'titles' | 'automatic' | 'review'
 export type DocumentRole = 'own' | 'reference' | 'draft' | 'unknown'
-export interface SourceDocument { id: string; name: string; text: string; hash: string; importedAt: string; included?: boolean; role?: DocumentRole; pages?: { page: number; text: string }[] }
+export interface SourceDocument { id: string; name: string; text: string; hash: string; importedAt: string; included?: boolean; role?: DocumentRole; pages?: { page: number; text: string }[]; clarificationId?: string }
 export interface SourceSegment { id: string; sourceId: string; sourceName: string; text: string; role: DocumentRole; start: number; end: number; page?: number }
 export interface Fact { id: string; text: string; sourceId: string; quote: string; confirmed: boolean; verification?: 'matched' | 'unmatched' | 'manual'; segmentId?: string; sourceRole?: DocumentRole; page?: number; issue?: string }
 export interface EvidenceIssue { id: string; text: string; quote: string; sourceId: string; segmentId?: string; reason: string; createdAt: string }
 export interface TitleCandidate { title: string; rationale: string }
 export interface TitleBatch { id: string; candidates: TitleCandidate[]; instructions: string; createdAt: string }
 export interface InnovationPlan { technicalField: string; problem: string; solution: string; contribution: string; effects: string[]; steps: string[]; missingInfo: string[]; sourceIds: string[]; documentRoles?: { sourceId: string; role: DocumentRole }[] }
-export interface JobInfo { id: string; projectId: string; task: TaskKind; status: 'running' | 'completed' | 'failed' | 'cancelled' | 'paused'; stage: string; progress: number; message: string; startedAt: string; updatedAt: string; error?: string; exportPath?: string }
+export interface JobInfo { id: string; projectId: string; task: TaskKind; status: 'running' | 'completed' | 'failed' | 'cancelled' | 'paused' | 'awaiting_input'; stage: string; progress: number; message: string; startedAt: string; updatedAt: string; error?: string; exportPath?: string }
+export interface QualityIssue { code: string; level: 'error' | 'warning' | 'info'; title: string; detail: string; kind?: DraftKind; location?: string }
+export interface QualityAssessment { status: 'needs_clarification' | 'needs_revision' | 'awaiting_review' | 'human_confirmed'; fingerprint: string; checkedAt: string; issues: QualityIssue[]; humanConfirmedAt?: string }
+export interface ClarificationQuestion { id: string; question: string; sourceFactIds: string[]; answer?: string; answeredAt?: string; origin?: 'user' | 'mcp' }
+export interface Clarifications { sourceHash: string; questions: ClarificationQuestion[] }
+export interface RejectedOutput { id: string; stage: string; text: string; reason: string; createdAt: string }
 export interface WorkflowState { job: JobInfo; completedSteps: string[]; sourceHash: string; resumeHash?: string; logs: { at: string; stage: string; message: string }[]; report?: string; sections?: Record<string, string>; pendingOutput?: { stage: string; text: string; reason: string }; searchRequested?: boolean }
 export interface WorkflowOptions { resume?: boolean; search?: boolean; instructions?: string }
 export interface ModelCapability { id: string; maxOutputTokens?: number; contextWindow?: number }
@@ -27,6 +32,10 @@ export interface Project {
   history: Revision[]; runs: RunRecord[]; researchNotes: string
   title?: string; titleCandidates?: TitleCandidate[]; titleHistory?: TitleBatch[]; innovation?: InnovationPlan
   extractionIssues?: EvidenceIssue[]; workflow?: WorkflowState; draftMode?: 'reviewed' | 'automatic'
+  quality?: QualityAssessment; clarifications?: Clarifications; rejectedOutputs?: RejectedOutput[]
+  reviewIssues?: { fingerprint: string; issues: QualityIssue[] }
+  clarificationHistory?: Clarifications[]
+  qualityReport?: string
 }
 export interface ProjectSummary { id: string; name: string; updatedAt: string; documents: number; confirmedFacts: number; drafted: number; isDemo?: boolean; error?: string }
 export interface ApiSettings { baseUrl: string; model: string; protocol: 'chat' | 'responses'; maxTokens: number; hasKey: boolean; tokenParameter?: 'max_tokens' | 'max_completion_tokens'; streaming?: boolean; requestTimeoutSeconds?: number; modelMaxOutputTokens?: number; contextWindow?: number }
@@ -53,6 +62,8 @@ export interface DesktopAPI {
   startWorkflow(id: string, options?: WorkflowOptions): Promise<JobInfo>
   getTask(id: string): Promise<JobInfo>
   cancelTask(id: string): Promise<void>
+  answerClarifications(id: string, answers: { id: string; answer: string }[], sourceHash: string): Promise<Project>
+  confirmQuality(id: string, fingerprint: string): Promise<Project>
   getModels(): Promise<ModelCapability[]>
   getMcpStatus(): Promise<McpStatus>
   copyMcpConfig(client: McpClient): Promise<void>

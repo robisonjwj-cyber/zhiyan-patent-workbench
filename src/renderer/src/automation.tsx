@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Sparkles, Pause, Play, Info, Upload } from 'lucide-react'
 import type { JobInfo, Project, SkillInfo, TaskKind, WorkflowOptions } from '../../shared/types'
 
-const statuses = { running: '进行中', completed: '已完成', paused: '已暂停', cancelled: '已取消', failed: '失败，可重试' }
+const statuses = { running: '进行中', completed: '流程完成 · 内容状态见质量面板', paused: '已暂停', cancelled: '已取消', failed: '当前阶段未完成', awaiting_input: '等待技术澄清答复' }
 export function Automation({ project: p, busy, job, edit, start, stop, generate, importDocs }: {
   project: Project; busy: boolean; job: JobInfo | null; edit: (update: (p: Project) => Project) => void
   start: (options: WorkflowOptions) => void; stop: () => void

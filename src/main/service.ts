@@ -12,6 +12,10 @@ import { buildDocx } from './export'
 import { materialHash, resumeHash, parseAnalysis, mergeFacts, draftEvidence } from './workflow'
 import { parseAutomaticFigurePlan } from '../core/figure-plan'
 import { renderFigure } from './figure-renderer'
+import { assessQuality, validateStageOutput, parseClarificationQuestions, qualityFingerprint } from '../core/quality'
+import { parseReviewResult } from '../core/review-result'
+import { findUnsupportedEvidenceAtom } from '../core/evidence'
+import { clarificationSignature, currentClarifications } from '../core/clarification'
 
 interface SettingsProvider { get(): Promise<ApiSettings>; key(): Promise<string> }
 interface ServiceOptions { store: ProjectStore; settings: SettingsProvider; dataRoot: string; model?: typeof callModel; onChange?: (id: string) => void; onProgress?: (p: Progress) => void }
@@ -28,7 +32,15 @@ export class PatentService {
   isBusy() { return this.reserved }
   private idle() { if (this.reserved) throw new Error('已有任务正在运行，请等待完成或暂停任务后再修改') }
   private emit(p: Project) { this.options.onChange?.(p.id) }
-  private async save(p: Project) { const saved = await this.store.save(p); Object.assign(p, saved); this.emit(p); return saved }
+  private invalidateClarifications(p:Project) {
+    if(!p.clarifications||currentClarifications(p))return
+    const old=p.clarifications
+    p.clarificationHistory=[...(p.clarificationHistory||[]),structuredClone(old)].slice(-20)
+    const questionIds=new Set(old.questions.map(q=>q.id)),supplements=new Set(p.documents.filter(d=>d.clarificationId&&questionIds.has(d.clarificationId)).map(d=>d.id))
+    p.documents.forEach(d=>{if(supplements.has(d.id))d.included=false})
+    p.facts=p.facts.filter(f=>!supplements.has(f.sourceId));p.clarifications=undefined
+  }
+  private async save(p: Project) { p.quality = assessQuality(p); const saved = await this.store.save(p); Object.assign(p, saved); this.emit(p); return saved }
   async listProjects() { return this.store.list() }
   async loadProject(id: string) { return this.store.load(id) }
   async createProject(name = '', brief = '') { this.idle(); return this.save(createProject(name, brief)) }
@@ -44,8 +56,40 @@ export class PatentService {
     this.idle()
     if (incoming.updatedAt !== previous.updatedAt) throw new Error('项目已被其他调用更新，存在保存冲突。请保留当前编辑后重新加载最新项目')
     const texts = { ...incoming.drafts }; incoming.drafts = previous.drafts; incoming.history = previous.history; incoming.runs = previous.runs; incoming.workflow = previous.workflow; incoming.draftContexts = previous.draftContexts
+    incoming.quality = previous.quality; incoming.clarifications = previous.clarifications; incoming.clarificationHistory=previous.clarificationHistory; incoming.reviewIssues = previous.reviewIssues; incoming.rejectedOutputs = previous.rejectedOutputs
+    incoming.qualityReport=previous.qualityReport
     for (const kind of ['claims', 'specification', 'abstract'] as DraftKind[]) if (incoming.drafts[kind] !== texts[kind]) recordDraft(incoming, kind, texts[kind], '编辑前版本')
+    this.invalidateClarifications(incoming);incoming.quality = assessQuality(incoming)
     const result = await this.store.save(incoming); if (notify) this.emit(result); return result
+  }
+  async answerClarifications(id:string, answers:{id:string;answer:string}[], expectedHash:string, origin:'user'|'mcp'='user') {
+    this.idle(); this.reserved=true
+    try {
+      const p=await this.store.load(id); const pending=p.clarifications
+      if(!pending || expectedHash!==pending.sourceHash || !currentClarifications(p))throw new Error('资料、事实或问题已变化，请重新载入并重新运行澄清后答复')
+      const unresolved=pending.questions.filter(q=>!q.answer?.trim())
+      if(!Array.isArray(answers)||!answers.length||answers.length>pending.questions.length||unresolved.some(q=>!answers.some(a=>a.id===q.id))||new Set(answers.map(a=>a.id)).size!==answers.length||answers.some(a=>!pending.questions.some(q=>q.id===a.id)||typeof a.answer!=='string'||!a.answer.trim()||a.answer.length>3000))throw new Error('请为所有待澄清问题提供有效答复，不接受未知或重复问题')
+      if(answers.some(a=>pending.questions.some(q=>q.id===a.id&&q.answer&&q.answer!==a.answer.trim())))p.clarificationHistory=[...(p.clarificationHistory||[]),structuredClone(pending)].slice(-20)
+      for(const a of answers){const q=pending.questions.find(q=>q.id===a.id)!;if(q.answer===a.answer.trim())continue;q.answer=a.answer.trim();q.answeredAt=new Date().toISOString();q.origin=origin
+        let doc=p.documents.find(d=>d.clarificationId===q.id);const text=`问题：${q.question}\n答复：${q.answer}`
+        if(doc){doc.text=text;doc.hash=uid();doc.included=true;doc.importedAt=q.answeredAt}else{doc={id:uid(),name:origin==='mcp'?'经授权客户端提交的澄清答复':'用户提交的澄清答复',text,hash:uid(),importedAt:q.answeredAt,role:'own',included:true,clarificationId:q.id};p.documents.push(doc)}
+        const fact=p.facts.find(f=>f.sourceId===doc!.id)
+        if(fact)Object.assign(fact,{text:q.answer,quote:text,confirmed:false,verification:'matched'});else p.facts.push({id:uid(),text:q.answer,sourceId:doc.id,quote:text,sourceRole:'own',confirmed:false,verification:'matched'})
+      }
+      pending.sourceHash=clarificationSignature(p)
+      if(p.workflow){p.workflow.completedSteps=p.workflow.completedSteps.filter(s=>s.startsWith('extract-')||['extraction','analysis','clarification'].includes(s));p.workflow.sections={};p.workflow.pendingOutput=undefined;p.workflow.job={...p.workflow.job,status:'paused',stage:'澄清答复已保存',message:'可从检查点继续生成并重新复核',updatedAt:new Date().toISOString()}}
+      const canonical=validateProject(p)
+      if(canonical.workflow){canonical.workflow.sourceHash=materialHash(canonical);canonical.workflow.resumeHash=resumeHash(canonical)}
+      const saved=await this.save(canonical);if(saved.workflow)await this.persistJob(saved.workflow.job);return saved
+    } finally { this.reserved=false }
+  }
+  async confirmQuality(id:string, fingerprint:string) {
+    this.idle();this.reserved=true
+    try {const p=await this.store.load(id);const assessment=assessQuality(p)
+      if(assessment.fingerprint!==fingerprint)throw new Error('稿件已变化，请重新核对当前版本')
+      if(p.workflow?.pendingOutput||assessment.issues.some(i=>i.level==='error')||p.clarifications?.questions.some(q=>!q.answer?.trim())||!p.facts.length||p.facts.some(f=>!f.confirmed)||draftEvidence(p).length!==p.facts.length)throw new Error('请先处理内容错误、未完成输出、澄清问题并核对全部事实来源')
+      p.quality={...assessment,status:'human_confirmed',humanConfirmedAt:new Date().toISOString()};return await this.save(p)
+    }finally{this.reserved=false}
   }
   async importPaths(id: string, paths: string[]) {
     this.idle(); this.reserved = true
@@ -107,6 +151,8 @@ export class PatentService {
     let p: Project; let job: JobInfo
     try {
       p = await this.store.load(id)
+      if(!options.resume)this.invalidateClarifications(p)
+      if(task==='automatic'&&!options.resume&&currentClarifications(p)&&p.clarifications?.questions.some(q=>!q.answer?.trim()))throw new Error('请先答复当前关键技术澄清问题，再从检查点继续')
       const settings = await this.options.settings.get()
       if (!settings.hasKey || !settings.model) throw new Error('请先配置 API 地址、模型和密钥')
       if (!p.documents.some(d => d.included !== false) && !p.brief.trim() && !p.facts.some(f => f.confirmed)) throw new Error('请先导入资料、填写技术构思或添加已确认事实')
@@ -134,11 +180,11 @@ export class PatentService {
       if (p.workflow && job.task === 'automatic') { p.workflow.job = { ...job }; p.workflow.logs.push({ at: job.updatedAt, stage, message }); p.workflow.logs = p.workflow.logs.slice(-2000); await this.save(p) }
       await this.persistJob(job); this.options.onProgress?.({ task: job.task, text: '', stage, progress: pct })
     }
-    const ask = async (stage: string, segments?: SourceSegment[], extra = '', webSearch = false) => {
+    const ask = async (stage: string, segments?: SourceSegment[], extra = '', webSearch = false, promptProject = p) => {
       latestOutput = ''; const settings = await this.options.settings.get(); const key = await this.options.settings.key()
       const configured = { ...settings, maxTokens: Math.min(settings.maxTokens, settings.modelMaxOutputTokens || Infinity) }
       const requirements = extra || (stage === 'extraction' ? '' : options.instructions || '')
-      const prompt = buildWorkflowPrompt(p, stage, segments) + (requirements ? '\n[本次补充要求，遵循证据与阶段输出规则]\n' + requirements : '')
+      const prompt = buildWorkflowPrompt(promptProject, stage, segments) + (requirements ? '\n[本次补充要求，遵循证据与阶段输出规则]\n' + requirements : '')
       if (prompt.length > 240000) throw new Error('本阶段事实量超过安全上下文范围，请缩小选中资料或拆分项目；已提取内容均已保存')
       const response = await this.model(configured, key, prompt, signal, text => { latestOutput += text; this.options.onProgress?.({ task: job.task, text, stage, progress: job.progress }) }, webSearch)
       latestOutput = response.text
@@ -148,6 +194,18 @@ export class PatentService {
     }
     const checkpoint = async (name: string) => { if (p.workflow && job.task === 'automatic') { if (!p.workflow.completedSteps.includes(name)) p.workflow.completedSteps.push(name); p.workflow.pendingOutput = undefined; p.workflow.resumeHash = resumeHash(p) }; await this.save(p) }
     const done = (name: string) => job.task === 'automatic' && !!p.workflow?.completedSteps.includes(name)
+    const rejectOutput=async(stage:string,text:string,reason:string)=>{p.rejectedOutputs=[...(p.rejectedOutputs||[]),{id:uid(),stage,text:text.slice(0,500000),reason:reason.slice(0,3000),createdAt:new Date().toISOString()}].slice(-20);await this.save(p)}
+    const validated=async(stage:string)=>{
+      let text=(await ask(stage)).text
+      for(let attempt=0;attempt<2;attempt++){
+        const issues=validateStageOutput(stage,text,p).filter(i=>i.level==='error')
+        if(!issues.length)return text
+        const reason=issues.map(i=>i.title+'：'+i.detail).join('\n');await rejectOutput(stage,text,reason)
+        if(attempt===1)throw new Error('章节校验未通过，原始响应已保留，已有正文未覆盖：'+reason.slice(0,700))
+        text=(await ask(stage,undefined,`${options.instructions||''}\n[仅修正本阶段一次]\n${reason}\n只返回当前阶段的正文，不输出其他文档或解释。保持原有有据技术参数与方案，不替用户决策；不编造缺口。待修正响应：\n${text.slice(0,60000)}`)).text
+      }
+      throw new Error('章节校验失败')
+    }
     const extract = async () => {
       const segments = segmentDocuments(p.documents.filter(d => d.included !== false), p.brief)
       const groups: SourceSegment[][] = []; let group: SourceSegment[] = []; let size = 0
@@ -186,10 +244,51 @@ export class PatentService {
       }
       await checkpoint('analysis')
     }
+    const structured=async<T>(stage:string,parse:(text:string)=>T,promptProject=p):Promise<T>=>{
+      let text=(await ask(stage,undefined,'',false,promptProject)).text
+      for(let i=0;i<2;i++){try{return parse(text)}catch(e:any){await rejectOutput(stage,text,e.message);if(i===1)throw e;text=(await ask(stage,undefined,`${options.instructions||''}\n仅重试一次：${e.message}。严格按本阶段JSON结构返回，不使用Markdown、不返回其他阶段。`,false,promptProject)).text}}
+      throw new Error('结构化结果无效')
+    }
+    const consistency=async()=>{
+      const review=await structured('review',parseReviewResult)
+      const candidate=structuredClone(p)
+      let report=review.summary;let finalIssues=review.issues
+      const correctiveIssues:typeof finalIssues=[];let applied=false
+      const pool=draftEvidence(p).map(f=>f.text+'\n'+f.quote).join('\n')+'\n'+Object.values(p.drafts).join('\n')
+      for(const kind of ['claims','specification','abstract'] as DraftKind[]){
+        const correction=review.corrections[kind];if(correction===undefined||correction===p.drafts[kind])continue
+        if(kind==='claims'){await rejectOutput('consistency-'+kind,correction,'最终复核不得自行改变已冻结的权利要求，需人工修改保护范围');correctiveIssues.push({kind,level:'error',detail:'最终复核建议改变权利要求，需人工决定，建议稿保留在未采纳响应中'});continue}
+        const errors=validateStageOutput(kind,correction,p).filter(i=>i.level==='error')
+        const unsupported=findUnsupportedEvidenceAtom(correction.replace(/【[^】]*】/g,'').replace(/图\s*\d+/g,'图').replace(/权利要求\s*\d+/g,'权利要求'),pool)
+        if(errors.length||unsupported){const reason=errors.map(i=>i.detail).join('；')+(unsupported?'；新增无依据数值/公式：'+unsupported:'');await rejectOutput('consistency-'+kind,correction,reason);correctiveIssues.push({kind,level:'error',detail:'最终修正未通过校验，原稿已保留：'+reason.slice(0,1500)});continue}
+        recordDraft(candidate,kind,correction,'一致性修正前版本');applied=true
+      }
+      if(applied){let verified:ReturnType<typeof parseReviewResult>
+        try{verified=await structured('verifyConsistency',parseReviewResult,candidate)}catch(error){for(const kind of ['specification','abstract'] as DraftKind[])if(candidate.drafts[kind]!==p.drafts[kind])await rejectOutput('unverified-consistency-'+kind,candidate.drafts[kind],'修正后复核未完成，候选保留且未覆盖原稿');throw error}
+        report+='\n\n## 修正后复核\n'+verified.summary;finalIssues=verified.issues
+        const suggestions=(['claims','specification','abstract'] as DraftKind[]).filter(kind=>verified.corrections[kind]&&verified.corrections[kind]!==candidate.drafts[kind])
+        if(!verified.issues.some(i=>i.level==='error')&&!suggestions.length){p.drafts=candidate.drafts;p.history=candidate.history;p.draftContexts=candidate.draftContexts}
+        else {for(const kind of ['specification','abstract'] as DraftKind[])if(candidate.drafts[kind]!==p.drafts[kind])await rejectOutput('unverified-consistency-'+kind,candidate.drafts[kind],'修正后复核未通过，候选未覆盖原稿');correctiveIssues.push({kind:'specification',level:'error',detail:'自动修正候选未通过复核，原稿保留，候选保留在未采纳输出中'})}
+        for(const kind of suggestions){await rejectOutput('verification-suggestion-'+kind,verified.corrections[kind]!,'已达到一次自动修正上限，后续建议保留为人工待办');correctiveIssues.push({kind,level:'error',detail:'修正后复核仍提出正文替换建议，已保留建议稿，需人工处理'})}
+      }
+      finalIssues=[...finalIssues,...correctiveIssues]
+      report+='\n\n## 一致性待办\n'+(finalIssues.map(i=>`- [${i.level}] ${i.kind}：${i.detail}`).join('\n')||'本轮自动复核未报告未解决的一致性问题，仍需人工核对。')
+      p.reviewIssues={fingerprint:qualityFingerprint(p),issues:finalIssues.map((issue,i)=>({code:'model-review-'+i,level:issue.level,title:'一致性复核待办',detail:issue.detail,kind:issue.kind,location:issue.kind}))}
+      if(!finalIssues.some(i=>i.level==='error'))for(const kind of ['claims','specification','abstract'] as DraftKind[])p.draftContexts[kind]=contextHash(p)
+      p.qualityReport=this.reviewReport(p,report);if(p.workflow)p.workflow.report=p.qualityReport
+    }
     try {
       if (job.task === 'automatic') {
         if (!done('extraction')) await extract()
         if (!done('analysis')) { await progress('方案与标题', 32, '结合材料形成保护方向、三个标题与缺口清单'); await analyze() }
+        if(!done('clarification')){
+          this.invalidateClarifications(p)
+          await progress('关键技术澄清',35,'检查会改变技术方案的歧义，不替用户决定')
+          const previous=currentClarifications(p)?p.clarifications:undefined
+          if(!previous?.questions.length||previous.questions.some(q=>!q.answer?.trim())){const questions=await structured('clarify',text=>parseClarificationQuestions(text,p));p.clarifications={sourceHash:clarificationSignature(p,questions),questions}}
+          await checkpoint('clarification')
+        }
+        if(p.clarifications?.questions.some(q=>!q.answer?.trim())){const error=new Error('存在关键技术歧义，请查看项目澄清问题，答复后从检查点继续');Object.assign(error,{awaitingInput:true});throw error}
         if (!done('research')) {
           if (p.workflow?.searchRequested) {
             const settings = await this.options.settings.get()
@@ -203,7 +302,7 @@ export class PatentService {
           } else if (!p.researchNotes) p.researchNotes = '本次未执行联网查新。请根据候选方案补充专利及非专利文献检索，并记录公开日期和逐特征对比。'
           await checkpoint('research')
         }
-        if (!done('claims')) { await progress('权利要求书', 43, '组织必要特征、从属层级及待确认保护点'); const result = await ask('claims'); recordDraft(p, 'claims', result.text, '自动生成前版本'); await checkpoint('claims') }
+        if (!done('claims')) { await progress('权利要求书', 43, '组织必要特征、从属层级及待确认保护点'); const text = await validated('claims'); recordDraft(p, 'claims', text, '自动生成前版本'); await checkpoint('claims') }
         if (!done('figures')) {
           if (!p.figures.length) {
             const figureNote = (stage: string, message: string) => { p.workflow!.logs.push({ at: new Date().toISOString(), stage, message }); p.workflow!.logs = p.workflow!.logs.slice(-2000) }
@@ -231,37 +330,40 @@ export class PatentService {
           const step = 'section-' + key
           if (done(step)) continue
           await progress(sectionLabels[key], 52 + i * 6, '分章撰写并保存，缺失数据保留明确占位')
-          const result = await ask(key)
-          p.workflow!.sections![key] = result.text.replace(/^#{1,6}\s*[^\n]+\n?/, '').trim()
+          const text = await validated(key)
+          p.workflow!.sections![key] = text.replace(new RegExp('^#{1,6}\\s*'+sectionLabels[key]+'\\s*\\n?'), '').trim()
           const combined = keys.filter(k => p.workflow!.sections![k]).map(k => `## ${sectionLabels[k]}\n${p.workflow!.sections![k]}`).join('\n\n')
           recordDraft(p, 'specification', combined, '说明书前一阶段版本'); await checkpoint(step)
         }
-        if (!done('abstract')) { await progress('说明书摘要', 85, '概括最终主题和核心手段'); const result = await ask('abstract'); recordDraft(p, 'abstract', result.text, '自动生成前版本'); await checkpoint('abstract') }
+        if (!done('abstract')) { await progress('说明书摘要', 85, '概括最终主题和核心手段'); const text = await validated('abstract'); recordDraft(p, 'abstract', text, '自动生成前版本'); await checkpoint('abstract') }
         if (!done('review')) {
           await progress('一致性复核', 91, '检查来源、支持关系、缺口与附图')
-          const result = await ask('review'); p.workflow!.report = this.reviewReport(p, result.text); await checkpoint('review')
+          await consistency(); await checkpoint('review')
         }
         await progress('导出初稿', 98, '生成可编辑 Word 与待确认清单')
         job.exportPath = await this.exportDraft(p, true)
         await checkpoint('export')
-      } else if (job.task === 'facts') await extract()
+      } else if (job.task === 'review') { if(!draftEvidence(p).length)throw new Error('没有可用事实，不能复核');if(p.clarifications?.questions.some(q=>!q.answer?.trim()))throw new Error('请先答复关键技术问题');await progress('重新一致性复核',80,'核对当前版本并尝试一次有据修正');if(p.workflow?.pendingOutput){const previous=p.workflow.pendingOutput;await rejectOutput('prior-incomplete-'+previous.stage,previous.text,previous.reason);p.workflow.pendingOutput=undefined}await consistency();await this.save(p) }
+      else if (job.task === 'facts') await extract()
       else if (job.task === 'titles') { if (!draftEvidence(p).length) await extract(); await progress('标题推荐', 60, '推荐三个标题并保留前几轮'); await analyze('titles') }
       else {
         if (!draftEvidence(p).length) throw new Error('请先提取可定位的事实或确认手动事实')
         await progress('生成正文', 20, '依据可定位事实撰写草稿，人工确认状态保持独立')
         if (job.task === 'research' && (await this.options.settings.get()).protocol !== 'responses') throw new Error('当前接口不支持内置联网检索，请改用 Responses 协议及支持 web_search 的模型，或手动导入检索记录')
-        const result = await ask(job.task, undefined, options.instructions || '', job.task === 'research')
+        const result = job.task==='research'?await ask(job.task, undefined, options.instructions || '', true):{text:await validated(job.task),citations:[]}
         if (job.task === 'research') { p.researchNotes = result.text; result.citations.forEach(c => { if (!p.references.some(r => r.url === c.url)) p.references.push({ id: uid(), title: c.title, publication: '', url: c.url, text: '', verified: false }) }) }
         else recordDraft(p, job.task as DraftKind, result.text, '生成前版本')
         p.draftMode = 'automatic'; await this.save(p)
       }
-      Object.assign(job, { status: 'completed', progress: 100, stage: '已完成', message: job.task === 'automatic' ? '专利初稿与待确认清单已生成' : '已完成并保存', updatedAt: new Date().toISOString() })
+      const quality=assessQuality(p)
+      Object.assign(job, { status: 'completed', progress: 100, stage: '流程完成', message: quality.status==='needs_revision'?'流程已完成，内容存在待修正问题；导出文件为待修正草稿':job.task === 'automatic' ? '初稿已生成，等待人工核对；流程完成不等于内容确认完成' : '已完成并保存，仍需人工核对', updatedAt: new Date().toISOString() })
     } catch (e: any) {
-      Object.assign(job, { status: signal.aborted ? job.task === 'automatic' ? 'paused' : 'cancelled' : 'failed', error: e.message, message: signal.aborted ? '已暂停，可继续已保存的阶段' : '当前阶段未完成；已完成内容保持可用', updatedAt: new Date().toISOString() })
-      if (p.workflow && job.task === 'automatic') {
+      Object.assign(job, { status: e.awaitingInput?'awaiting_input':signal.aborted ? job.task === 'automatic' ? 'paused' : 'cancelled' : 'failed', error: e.awaitingInput?undefined:e.message, stage:e.awaitingInput?'等待技术澄清':job.stage,message: e.awaitingInput?e.message:signal.aborted ? '已暂停，可继续已保存的阶段' : '当前阶段未完成；已完成内容保持可用', updatedAt: new Date().toISOString() })
+      if (p.workflow && job.task === 'automatic' && !e.awaitingInput) {
         const text = e.partialText || latestOutput
         if (text) p.workflow.pendingOutput = { stage: job.stage, text: text.slice(0, 500000), reason: e.message }
       }
+      if(job.task==='review')p.reviewIssues={fingerprint:qualityFingerprint(p),issues:[{code:'review-failed',level:'error',title:'当前版本复核未完成',detail:e.message}]}
     }
     if (p.workflow && job.task === 'automatic') { p.workflow.job = { ...job }; p.workflow.resumeHash = resumeHash(p) }
     try { await this.save(p); await this.persistJob(job) } catch (e: any) { job.status = 'failed'; job.error = '结果保存失败：' + e.message; await this.persistJob(job).catch(() => {}) }
@@ -275,12 +377,16 @@ export class PatentService {
     const root = join(this.options.dataRoot, 'exports', p.id); await mkdir(root, { recursive: true })
     const path = join(root, safeName(p.title || p.name) + '-专利初稿.docx')
     await writeFile(path, await buildDocx({ ...p, name: p.title || p.name }))
-    await writeFile(join(root, '待确认清单.md'), p.workflow?.report || this.reviewReport(p), 'utf8')
+    await writeFile(join(root, '待确认清单.md'), this.exportReviewChecklist(p), 'utf8')
     for (let i = 0; i < p.figures.length; i++) {
       const figure = p.figures[i]
       if (figure.svg) await writeFile(join(root, `图${i + 1}.svg`), figure.svg, 'utf8')
       if (figure.spec) await writeFile(join(root, `图${i + 1}.figure.json`), JSON.stringify(figure.spec, null, 2), 'utf8')
     }
     return path
+  }
+  exportReviewChecklist(p:Project):string {
+    const quality=assessQuality(p)
+    return (p.qualityReport||p.workflow?.report||this.reviewReport(p))+'\n\n## 当前稿件状态与问题定位\n'+quality.status+'\n'+quality.issues.map(i=>`- [${i.level}] ${i.kind||'project'} ${i.location||''} ${i.title}：${i.detail}`).join('\n')
   }
 }

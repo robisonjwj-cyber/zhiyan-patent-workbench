@@ -6,6 +6,7 @@ import checkRules from '../../resources/patent-skill/rules/disclosure_self_check
 import searchRules from '../../resources/patent-skill/rules/prior_art_search.md?raw'
 import templateRules from '../../resources/patent-skill/rules/template_reference.md?raw'
 import { compactEvidenceQuote, usableFacts } from './evidence'
+import { currentClarifications } from './clarification'
 
 export function getSkillInfo(): SkillInfo {
   return { name: 'patent-disclosure-skill', version: '4.1.0', license: 'MIT', features: ['材料扫描与出处定位', '候选专利点与三个标题', '技术交底与领域术语', '参数/公式/支撑一致性自检', '轻量查新策略', '材料化学证据边界；无需Python', 'workbench adapter 1'] }
@@ -26,7 +27,7 @@ function context(project: Project): string {
     const quote = compactEvidenceQuote(fact.text, fact.quote)
     return { id: fact.id, text: fact.text, quote, quoteExcerpt: quote !== fact.quote, sourceId: fact.sourceId, sourceRole: fact.sourceId === 'brief' || fact.sourceId === 'manual' ? 'own' : enabled.find(document => document.id === fact.sourceId)?.role ?? 'unknown', confirmed: fact.confirmed, verification: fact.verification }
   })
-  return JSON.stringify({ title: project.title || project.name, brief: project.brief.slice(0, 8000), sources: enabled.map(document => ({ sourceId: document.id, name: document.name, role: document.role ?? 'unknown' })), facts, innovation: project.innovation, references: project.references.map(reference => ({ title: reference.title, publication: reference.publication, url: reference.url, verified: reference.verified, text: reference.text.slice(0, 5000) })), researchNotes: project.researchNotes, figures: project.figures.map((figure, index) => ({ number: index + 1, title: figure.title, abstractFigure: figure.abstractFigure, structure: figure.spec?.kind === 'flow' || figure.spec?.kind === 'apparatus' ? figure.spec : figure.spec?.kind === 'chemical' ? figure.spec : figure.spec?.kind === 'chart' ? { kind: 'chart', xLabel: figure.spec.xLabel, yLabel: figure.spec.yLabel, series: figure.spec.series.map(s => ({ name: s.name, points: s.points.length })), sourceFactIds: figure.spec.sourceFactIds } : undefined })) })
+  return JSON.stringify({ title: project.title || project.name, brief: project.brief.slice(0, 8000), sources: enabled.map(document => ({ sourceId: document.id, name: document.name, role: document.role ?? 'unknown' })), facts, clarificationAnswers: (currentClarifications(project) ? project.clarifications?.questions : [])?.filter(q => q.answer).map(q => ({ question: q.question, answer: q.answer, origin: q.origin, note: '用户/客户端补充披露；不代表人工审核完成' })), innovation: project.innovation, references: project.references.map(reference => ({ title: reference.title, publication: reference.publication, url: reference.url, verified: reference.verified, text: reference.text.slice(0, 5000) })), researchNotes: project.researchNotes, figures: project.figures.map((figure, index) => ({ number: index + 1, title: figure.title, abstractFigure: figure.abstractFigure, structure: figure.spec?.kind === 'flow' || figure.spec?.kind === 'apparatus' ? figure.spec : figure.spec?.kind === 'chemical' ? figure.spec : figure.spec?.kind === 'chart' ? { kind: 'chart', xLabel: figure.spec.xLabel, yLabel: figure.spec.yLabel, series: figure.spec.series.map(s => ({ name: s.name, points: s.points.length })), sourceFactIds: figure.spec.sourceFactIds } : undefined })) })
 }
 
 export function buildWorkflowPrompt(project: Project, stage: string, segments: SourceSegment[] = []): string {
@@ -36,6 +37,7 @@ export function buildWorkflowPrompt(project: Project, stage: string, segments: S
   }
   const section = stage.replace(/^specification[:.\/-]/, '')
   const instructions: Record<string, string> = {
+    clarify: '仅识别会改变技术方案、执行顺序、保护范围的关键歧义或互斥条件，不能自行选解释。返回纯JSON：{"questions":[{"question":"一个具体需要用户决定的问题，指出冲突条件","sourceFactIds":["实际可用fact.id"]}]}，最多10项；没有关键歧义返回空数组。每个问题必须有真实事实ID，不能凭空发问。普通资料缺口（如未做实验、未查新、未给厂商型号、暂缺接口、预期效果未验证）列在缺口清单，不作为阻塞问题。已有补充答复明确解决的问题不重复询问。若来源已明确规定高优先级安全动作及边界，遵从该规则。不要生成正文。',
     figurePlan: '规划最多6张实际需要的黑白专利附图，只返回纯JSON：{"figures":[]}。每图都含title、sourceFactIds（案件数据中真实fact.id）、kind。flow/apparatus图还含direction:"DOWN"或"RIGHT"、nodes:[{id,label,shape,sourceFactIds}]、edges:[{id,source,target,label}]。shape可为process/decision/startEnd，装置可用reactor/vessel/pump/light/gas/filter/collector；设备仅表达原文明确支持的连接，不编造结构。chemical图仅当原始事实明确给出完整SMILES或MOL时才输出，含smiles或molblock；严禁凭分子名称、化学式推测结构。每图最多40节点。只简明表达有来源的步骤、分支或连接，保留真实化学式与数值，未给参数不得补写。禁止chart，不生成或拟合实验曲线。没有适用图则空数组。不要输出SVG、坐标、图像或Markdown。',
     analysis: `结合多个来源分析候选专利点，区分已公开知识、用户自有方案、既有草稿与来源不明的改进建议。给出恰好3个有区别且忠实于资料的标题及理由，以及一条优先保护主线。${titleSchema}`,
     titles: `根据本次输入和附加修改要求推荐恰好3个新的候选标题及理由，避免只有修饰词不同。名称对应真实的材料、制备、用途或装置对象，不强制套方法及系统。${titleSchema}`,
@@ -47,13 +49,14 @@ export function buildWorkflowPrompt(project: Project, stage: string, segments: S
     figures: '仅撰写“附图说明”章节正文，图号、名称和已有实际附图一致。没有实际附图就明确“暂无附图；【待补充：适用附图】”，不虚构图号或图已生成。可支持的工艺流程只作为待绘制建议，不强画机械结构、反应式或无来源的复杂化学结构。',
     embodiments: '仅撰写“具体实施方式”章节正文，写明已披露的可实施步骤和参数、材料组成及工艺关联。实验、表征、对比例及性能仅在自己的来源有记录时写成已完成；公开论文的实验只能明确归属该文献。资料不足时可给待验证实施方案，所有未披露参数逐项留【待补充】且不得冒充实际实施例。不要为凑2至3个实施例编造变化配方或数据。',
     abstract: '仅输出说明书摘要一段正文，控制在300个非空白字符以内；概括技术领域、问题、关键技术手段和用途，与已有权利要求和说明书一致，不新增任何技术特征、不引用文献、不宣传，不宣称未证实的效果。',
-    review: '单独输出待审核清单与一致性审查报告：列出问题位置、来源id、证据状态、可执行修正建议及仍需用户确认事项。核查权利要求支持、术语、配方/量纲/范围、来源归属、缺失实验、附图和摘要，不把机器定位视为人工确认，也不输出已授权/确定可授权结论。没有问题的检查项可简述，不能无依据宣称查新完成。',
+    review: '对最终权利要求、全部说明书、摘要和实际附图做统一复核。返回纯JSON：{"summary":"简明复核结论与补充清单","issues":[{"kind":"claims或specification或abstract","level":"error或warning","detail":"具体位置、问题与依据"}],"corrections":{"specification":"需要修正时的完整说明书，保留全部必要章节","abstract":"需要修正时的完整摘要"}}。无需修改的字段不要返回。summary不超过1500字。以已保存的权利要求和实际附图为准，统一术语、图号、部件与引用；有实际图时不能称该图待绘制。纠正串段、漏节、重复、图文状态矛盾。权利要求保护范围已冻结，不得自行改动；若需修改权利要求必须列error和用户待办，不能假定用户同意。不得新增无来源数值、实验、效果或技术特征，不替用户解决未答的技术歧义；缺少实验和人工确认本身用warning并保留具体缺口，不胡乱补齐。不要输出Markdown报告、不要仅写将来修正建议却漏掉可直接修正的正文。',
+    verifyConsistency: '核对一次自动修正后的最终稿。只返回纯JSON：{"summary":"修正后核对结论","issues":[{"kind":"claims或specification或abstract","level":"error或warning","detail":"尚存问题位置与证据"}],"corrections":{}}。此阶段不再改写正文。以当前全部正文和实际附图为准，检查章节边界、术语、部件、图号和图是否存在的声明，检查有据参数是否遗漏/改变；未完成实验或查新保持warning。摘要不超过300字。若仍存在串段、图文矛盾或无依据参数，必须列error。总结不超过1500字。',
     research: '为本案做轻量现有技术初检。只在当前确实提供联网工具时执行检索；没有联网能力时明确“联网初检未完成”，输出可执行检索式和数据库/分类号策略，绝不编造已检索结果。提取2至8个语义关键词（中英文），先宽召回，再依据确有来源的1至3个IPC前缀收口；记录实际查询、日期、链接、公开日、最接近特征和待核验全文位置。未核验条目明确标记，不凭标题臆造摘要内容。已公开论文及其公开日期只构成对比线索，不假定作者权属和申请时间。'
   }
   const instruction = instructions[stage] ?? instructions[section]
   if (!instruction) throw new Error(`不支持的专利工作流阶段：${stage}`)
-  const rules = stage === 'analysis' || stage === 'titles' ? `${scanRules}\n${pointRules}` : stage === 'research' ? `${searchRules}\n${templateRules}` : stage === 'review' ? `${checkRules}\n${templateRules}` : `${builderRules}\n${templateRules}`
-  const prior = stage === 'analysis' || stage === 'titles' || stage === 'research' ? '' : `\n已有权利要求：\n${project.drafts.claims}\n${stage === 'abstract' || stage === 'review' ? `已有说明书：\n${project.drafts.specification}\n已有摘要：\n${project.drafts.abstract}` : ''}\n已生成说明书章节：\n${JSON.stringify(project.workflow?.sections ?? {})}`
+  const rules = stage === 'analysis' || stage === 'titles' ? `${scanRules}\n${pointRules}` : stage === 'research' ? `${searchRules}\n${templateRules}` : (stage === 'review' || stage === 'verifyConsistency') ? `${checkRules}\n${templateRules}` : `${builderRules}\n${templateRules}`
+  const prior = stage === 'analysis' || stage === 'titles' || stage === 'research' ? '' : `\n已有权利要求：\n${project.drafts.claims}\n${stage === 'abstract' || stage === 'review' || stage === 'verifyConsistency' ? `已有说明书：\n${project.drafts.specification}\n已有摘要：\n${project.drafts.abstract}` : ''}\n已生成说明书章节：\n${stage === 'review' || stage === 'verifyConsistency' ? '（仅采用上方最终正文）' : JSON.stringify(project.workflow?.sections ?? {})}`
   const data = stage === 'research' ? JSON.stringify({ title: project.title || project.name, facts: JSON.parse(context(project)).facts.filter((fact: { confirmed: boolean }) => fact.confirmed).map((fact: { text: string }) => fact.text) }) : context(project)
-  return `${marker}\n${safeguards}\n所选MIT技能规则（经应用适配，涉及章节编号仅作写作参考）：\n${rules}\n本阶段任务：\n${instruction}\n案件数据：\n${data}${prior}`
+  return `${marker}\n${safeguards}\n所选MIT技能规则（经应用适配，涉及章节编号仅作写作参考）：\n${rules}\n本阶段任务：\n${instruction}\n案件数据：\n${data}${prior}\n[强制输出边界]\n当前阶段=${stage}。当前任务和输出结构优先于技能中的通用模板，不能输出其他文档。claims仅权利要求正文，以1.起段，不写说明书、摘要、附图、审查报告或免责声明。各章节仅输出本章，abstract仅一段摘要。clarify/review/verifyConsistency/figurePlan必须只返回指定JSON。`
 }

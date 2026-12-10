@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpen, CheckCheck, CheckCircle2, ChevronRight, Circle, FileCheck2, FileText, FolderOpen, ImagePlus, HardDrive, LayoutDashboard, Loader2, Plus, Search, Settings2, ShieldCheck, Sparkles, Trash2, Upload, X } from 'lucide-react'
-import type { ApiSettings, Project, ProjectSummary, TaskKind, JobInfo, WorkflowOptions } from '../../shared/types'
-import { checkProject } from '../../core/checks'
+import type { ApiSettings, Project, ProjectSummary, TaskKind, JobInfo, WorkflowOptions, DraftKind } from '../../shared/types'
+import { assessQuality } from '../../core/quality'
+import { QualityPanel } from './quality-panel'
 import { Modal, formatDate } from './components'
 import { Materials, References, Drafts, Review } from './workspace'
 import { ModelSettings } from './settings'
@@ -17,6 +18,7 @@ export default function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [project, setProject] = useState<Project | null>(null)
   const [view, setView] = useState<View>('overview')
+  const [draftFocus,setDraftFocus]=useState<DraftKind>('claims')
   const [settings, setSettings] = useState<ApiSettings | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [showMcp, setShowMcp] = useState(false)
@@ -73,7 +75,7 @@ export default function App() {
         if (stopped) return
         setJob(status)
         applyRemote(fresh, read)
-        if (status.status !== 'running') { unlock(); setTask(null); await refresh(); if (status.status === 'failed') toast(status.error || status.message, true); else toast(status.status === 'completed' ? '自动初稿已保存，请复核事实与待确认清单' : '任务已暂停，已保存阶段可续跑'); return }
+        if (status.status !== 'running') { unlock(); setTask(null); await refresh(); if (status.status === 'failed') toast(status.error || status.message, true); else toast(status.status === 'completed' ? status.message : status.status === 'awaiting_input' ? '需要答复关键技术澄清问题，正文尚未继续生成' : '任务已暂停，已保存阶段可续跑'); return }
       } catch (e) { if (!stopped) fail(e) }
       if (!stopped) timer = setTimeout(poll, 1200)
     }
@@ -146,6 +148,14 @@ export default function App() {
     catch (e) { fail(e); unlock(); setTask(null) }
   }
   async function stopWorkflow() { const active = job || current.current?.workflow?.job; if (!active) return; try { await window.desktop.cancelTask(active.id); toast('正在暂停任务，已完成阶段会保留') } catch (e) { fail(e) } }
+  async function answerQuestions(answers:{id:string;answer:string}[], sourceHash:string) {
+    if(!current.current||!lock())throw new Error('任务正在进行')
+    let running=false
+    try {await persist();const saved=await window.desktop.answerClarifications(current.current.id,answers,sourceHash);replace(saved);setJob(saved.workflow?.job||null)
+      if(saved.workflow?.job.task==='automatic'){const started=await window.desktop.startWorkflow(saved.id,{resume:true,search:saved.workflow.searchRequested});setJob(started);setTask('automatic');running=started.status==='running';toast('澄清答复已保存，正在从检查点继续')}
+      else toast('澄清答复已保存')
+    }finally{if(!running)unlock()}
+  }
   async function exportDocx() { const path = await action(() => window.desktop.exportDocx(current.current!.id)); if (path) toast(`Word 已导出：${path}`) }
   async function backup() { const path = await action(() => window.desktop.exportProject(current.current!.id)); if (path) toast(`项目备份已导出：${path}`) }
   async function deleteSelected() {
@@ -157,7 +167,7 @@ export default function App() {
       setDeleteTarget(null); await refresh(); toast('项目已删除并移入本地回收站；原始资料和导出文件已保留')
     } catch (e) { fail(e) } finally { unlock() }
   }
-  const findings = useMemo(() => project ? checkProject(project) : [], [project])
+  const findings = useMemo(() => project ? assessQuality(project).issues : [], [project])
   const errors = findings.filter(f => f.level === 'error').length
   const confirmed = project?.facts.filter(f => f.confirmed).length || 0
   const stages = project ? [project.documents.length > 0 || !!project.brief, confirmed > 0 && confirmed === project.facts.length, project.references.some(r => r.verified), Object.values(project.drafts).every(t => t.trim()), errors === 0] : []
@@ -167,7 +177,7 @@ export default function App() {
       <div className="sidebar-label">工作空间</div>
       <button className={`nav-item ${!project ? 'active' : ''}`} disabled={busy} onClick={home}><LayoutDashboard size={18} />全部项目<span className="nav-count">{projects.length}</span></button>
       {project && <><div className="sidebar-label project-label">当前项目<span className="local-dot" /></div><div className="sidebar-project">{project.name}</div><nav>{views.map(v => <button key={v.id} className={`nav-item ${view === v.id ? 'active' : ''}`} onClick={() => setView(v.id)}><v.icon size={17} />{v.text}{v.id === 'review' && errors > 0 && <span className="nav-count">{errors}</span>}</button>)}</nav></>}
-      <div className="sidebar-bottom"><button className="local-card" onClick={() => window.desktop.openDataFolder().catch(fail)} title="打开本地数据目录"><HardDrive size={19} /><div><strong>本地工作空间</strong><span>资料与版本保存在这台电脑</span></div></button><button className="nav-item" disabled={busy} onClick={() => setShowSettings(true)}><Settings2 size={18} />模型与 API 设置<span className={`status-dot ${settings?.hasKey ? 'ready' : ''}`} /></button><button className="nav-item" onClick={() => setShowMcp(true)}><ShieldCheck size={18} />本机 MCP 接入</button><div className="sidebar-version">知研专利工作台 <span>v0.3.1</span></div></div>
+      <div className="sidebar-bottom"><button className="local-card" onClick={() => window.desktop.openDataFolder().catch(fail)} title="打开本地数据目录"><HardDrive size={19} /><div><strong>本地工作空间</strong><span>资料与版本保存在这台电脑</span></div></button><button className="nav-item" disabled={busy} onClick={() => setShowSettings(true)}><Settings2 size={18} />模型与 API 设置<span className={`status-dot ${settings?.hasKey ? 'ready' : ''}`} /></button><button className="nav-item" onClick={() => setShowMcp(true)}><ShieldCheck size={18} />本机 MCP 接入</button><div className="sidebar-version">知研专利工作台 <span>v0.4.0</span></div></div>
     </aside>
     <main className="main-shell">
       <header className="topbar"><div className="breadcrumb"><span>我的工作空间</span><ChevronRight size={14} /><strong>{project ? views.find(v => v.id === view)?.text : '全部项目'}</strong></div><div className="topbar-right">{project && <span className={`save-status ${dirty ? 'pending' : ''}`}><span className="status-dot ready" />{dirty ? '正在保存…' : '已保存到本机'}</span>}<button className="model-pill" disabled={busy} onClick={() => setShowSettings(true)}><Sparkles size={14} />{settings?.hasKey && settings.model ? settings.model : '配置 AI 模型'}<Settings2 size={13} /></button><span className="avatar">研</span></div></header>
@@ -186,17 +196,18 @@ export default function App() {
           {conflict && <div className="conflict-banner" role="alert"><strong>检测到外部更新或保存失败，自动保存已暂停</strong><span>本地编辑仍保留。请先复制需要的内容，再载入最新项目。</span><button className="button secondary small" disabled={busy} onClick={async () => { try { await saveQueue.current.catch(() => {}); replace(await window.desktop.loadProject(project.id)); toast('已载入最新项目') } catch (e) { fail(e) } }}>载入最新项目</button></div>}
           {view === 'overview' && <Automation key={project.id} project={project} busy={busy || conflict} job={job?.projectId === project.id ? job : null} edit={edit} start={startWorkflow} stop={stopWorkflow} generate={generate} importDocs={() => importDocs()} />}
           {project.draftMode === 'automatic' && <div className="draft-mode-note"><ShieldCheck size={16} />当前为机器自动初稿，机器定位的事实尚未经人工确认；请复核来源、参数、保护范围与待补充标记。</div>}
+          {(view === 'overview' || view === 'review') && <QualityPanel project={project} busy={busy || conflict} onNavigate={kind => { if(kind) {setDraftFocus(kind);setView('drafts')} else setView('materials') }} onReview={() => generate('review')} onAnswer={answerQuestions} onConfirm={async fingerprint => { if(!lock()) throw new Error('任务正在进行'); try { await persist(); replace(await window.desktop.confirmQuality(project.id,fingerprint)); toast('已确认当前版本，后续修改会使确认失效') } finally { unlock() } }} />}
           <fieldset className="workspace-fieldset">
             {view === 'overview' && <><div className="overview-grid"><section className="panel overview-brief"><div className="panel-heading"><h2>技术构思</h2><span className="tag">自动保存</span></div><textarea aria-label="技术构思" readOnly={busy} placeholder="描述解决什么问题、采用什么技术手段，以及已知效果。也可以先去导入已有资料。" value={project.brief} onChange={e => edit(p => ({ ...p, brief: e.target.value }))} /><div className="panel-footer"><span>这里的内容会作为你提供的原始披露</span><button className="text-button" onClick={() => setView('materials')}>整理技术资料<ArrowRight size={15} /></button></div></section><section className="panel overview-next"><span className="eyebrow">NEXT STEP</span><h2>{!stages[0] ? '从一份技术资料开始' : !stages[1] ? '确认你的技术事实' : !stages[3] ? '建立申请文件草稿' : '检查正文与证据'}</h2><p>{!stages[1] ? '导入交底、论文或已有初稿，提取事实后逐条核对。' : '已确认的技术事实将用于撰写；随时可以编辑，并保留历史版本。'}</p><button className="button dark" onClick={() => setView(!stages[1] ? 'materials' : !stages[3] ? 'drafts' : 'review')}>继续工作<ArrowRight size={16} /></button></section></div><div className="stats-grid">{[[project.documents.length, '份技术资料', BookOpen], [confirmed, '条已确认事实', CheckCircle2], [project.references.length, '份对比文献', Search], [Object.values(project.drafts).filter(Boolean).length, '份申请正文', FileText]].map(([n, label, Icon]: any) => <div className="stat-card" key={label}><Icon size={19} /><strong>{n}<small>{label}</small></strong></div>)}</div><section className="panel"><div className="panel-heading"><h2>项目进展</h2><span className="muted">按需要推进，随时返回修改</span></div><div className="progress-list">{views.slice(1).map((v, i) => <button key={v.id} onClick={() => setView(v.id)}><span className="progress-icon"><v.icon size={20} /></span><div><strong>{v.text}</strong><span>{['原始资料与技术事实，保留来源', '记录公开文献、核对链接与技术差异', '权利要求、说明书、摘要与附图', '流程、装置、化学结构与真实数据曲线', '检查格式、一致性及待补充内容'][i]}</span></div><ChevronRight size={18} /></button>)}</div></section></>}
             {view === 'materials' && <Materials project={project} edit={edit} importDocs={() => importDocs()} importDropped={files => importDocs(files)} importResults={importResults} disabled={busy} generate={() => generate('facts')} />}
             {view === 'references' && <References project={project} disabled={busy} edit={edit} generate={() => generate('research')} canSearch={settings?.protocol === 'responses'} />}
-            {view === 'drafts' && <Drafts project={project} disabled={busy} edit={edit} generate={generate} exportFigure={async (id, format) => { const path = await action(() => window.desktop.exportFigure(project.id, id, format)); if (path) toast(`附图已导出：${path}`) }} importFigures={async () => { const p = await action(() => window.desktop.importFigures(project.id)); if (p) replace(p) }} />}
+            {view === 'drafts' && <Drafts focusKind={draftFocus} project={project} disabled={busy} edit={edit} generate={generate} exportFigure={async (id, format) => { const path = await action(() => window.desktop.exportFigure(project.id, id, format)); if (path) toast(`附图已导出：${path}`) }} importFigures={async () => { const p = await action(() => window.desktop.importFigures(project.id)); if (p) replace(p) }} />}
             {view === 'figures' && <Suspense fallback={<p role="status">正在打开附图工作台…</p>}><FigureGallery project={project} disabled={busy} edit={edit} exportFigure={async (id, format) => { const path = await action(() => window.desktop.exportFigure(project.id, id, format)); if (path) toast(`附图已导出：${path}`) }} importFigures={async () => { const p = await action(() => window.desktop.importFigures(project.id)); if (p) replace(p) }} /></Suspense>}
             {view === 'review' && <Review findings={findings} project={project} onExport={exportDocx} />}
           </fieldset>
         </div>}
       </div>
-      {busy && <div className="generation-bar"><div className="generation-icon"><Loader2 className="spin" size={21} /></div><div><strong>{task ? ({ facts: '正在整理技术事实', claims: '正在撰写权利要求书', specification: '正在撰写说明书', abstract: '正在撰写摘要', research: '正在联网检索', titles: '正在推荐标题', automatic: '自动成稿进行中' }[task]) : '正在处理'}</strong><span>{progress ? `已接收 ${progress.length.toLocaleString()} 字符，完成后保存` : '请稍候，已有文件和版本会保留'}</span></div>{task && <button className="button secondary small" onClick={() => task === 'automatic' ? stopWorkflow() : window.desktop.cancel().catch(fail)}>{task === 'automatic' ? '暂停任务' : '取消任务'}</button>}</div>}
+      {busy && <div className="generation-bar"><div className="generation-icon"><Loader2 className="spin" size={21} /></div><div><strong>{task ? ({ facts: '正在整理技术事实', claims: '正在撰写权利要求书', specification: '正在撰写说明书', abstract: '正在撰写摘要', research: '正在联网检索', titles: '正在推荐标题', automatic: '自动成稿进行中', review: '正在重新复核稿件' }[task]) : '正在处理'}</strong><span>{progress ? `已接收 ${progress.length.toLocaleString()} 字符，完成后保存` : '请稍候，已有文件和版本会保留'}</span></div>{task && <button className="button secondary small" onClick={() => task === 'automatic' ? stopWorkflow() : window.desktop.cancel().catch(fail)}>{task === 'automatic' ? '暂停任务' : '取消任务'}</button>}</div>}
     </main>
     {notice && <div className={`toast ${notice.error ? 'error' : ''}`} role={notice.error ? 'alert' : 'status'}><span>{notice.text}</span><button onClick={() => setNotice(null)} aria-label="关闭提示"><X size={17} /></button></div>}
     {showNew && <Modal title="新建专利项目" subtitle="每个项目独立保存资料、事实、正文与版本。" onClose={() => setShowNew(false)}><form onSubmit={e => { e.preventDefault(); create() }}><label>项目名称 <span className="optional">选填，与正式专利标题分开</span><input autoFocus aria-label="项目名称" maxLength={160} placeholder="可留空，创建后由 AI 推荐正式专利标题" value={newName} onChange={e => setNewName(e.target.value)} /></label><label>技术构思 <span className="optional">可稍后填写</span><textarea aria-label="初始技术构思" rows={5} placeholder="解决什么技术问题？核心方案是什么？" value={newBrief} onChange={e => setNewBrief(e.target.value)} /></label><div className="modal-footer"><span><HardDrive size={14} />保存在本机</span><button className="button primary" type="submit"><Plus size={16} />创建项目</button></div></form></Modal>}

@@ -1,5 +1,6 @@
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, ImageRun, AlignmentType, PageBreak } from 'docx'
 import type { Project } from '../shared/types'
+import { assessQuality } from '../core/quality'
 
 export async function buildDocx(p: Project): Promise<Buffer> {
   const children: Paragraph[] = []
@@ -10,6 +11,10 @@ export async function buildDocx(p: Project): Promise<Buffer> {
       else children.push(new Paragraph({ children: [new TextRun({ text: line.replace(/\*\*(.*?)\*\*/g, '$1'), font: '宋体', size: 24 })], spacing: { line: 360, after: 80 } }))
     }
   }
+  const quality=assessQuality(p)
+  const labels={needs_clarification:'等待关键技术澄清',needs_revision:'内容待修正',awaiting_review:'待人工审核',human_confirmed:'当前版本已人工确认'}
+  lines('稿件状态：'+labels[quality.status]+'；本文件为待专业复核草稿。')
+  if(quality.issues.some(i=>i.level==='error'))lines('待修正问题：'+quality.issues.filter(i=>i.level==='error').slice(0,5).map(i=>i.title).join('；'))
   heading('说明书摘要'); lines(p.name); lines(p.drafts.abstract || '【摘要尚未填写】')
   const abstractFigure = p.figures.find(f => f.abstractFigure)
   const image = (f: Project['figures'][number]) => {

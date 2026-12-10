@@ -75,7 +75,8 @@ const server = createServer(async (req, res) => {
     else if (stage === 'figures') text = '图1为方法流程图，包括采集压力、比较反馈与调整阀门三个步骤。'
     else if (stage === 'embodiments') text = '控制器接收传感器信号并调整阀门。【待补充：阈值和实施条件】尚未开展性能实验。'
     else if (stage === 'abstract') text = '本发明公开一种压力控制方法，通过压力传感器采集管道压力，由控制器根据压力反馈调整阀门开度，用于管道压力调节。'
-    else if (stage === 'review') text = '## 待确认清单\n- 具体阈值和实测效果待补充。\n- 文献公开日期、权属和创造性待核验。'
+    else if (stage === 'clarify') text = JSON.stringify({questions:[]})
+    else if (stage === 'review'||stage === 'verifyConsistency') text = JSON.stringify({summary:'具体阈值和实测效果待补充；文献公开日期、权属和创造性待核验。',issues:[],corrections:{}})
     else if (stage === 'research') text = '联网初检未完成；请检索压力反馈控制、阀门调节及相关分类号。'
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     if (stage === 'background' && holdBackground) {
@@ -293,7 +294,7 @@ try {
   assert(mcp.enabled && mcp.endpoint.startsWith('http://127.0.0.1:')); assert(!mcp.clientConfig.includes(fakeKey))
   client = new Client({ name: 'automation-electron-smoke', version: '0.2.0' })
   await client.connect(new StreamableHTTPClientTransport(new URL(mcp.endpoint), { requestInit: { headers: { Authorization: `Bearer ${mcp.token}` } } }))
-  const tools = await client.listTools(); assert.equal(tools.tools.length, 11)
+  const tools = await client.listTools(); assert.equal(tools.tools.length, 13)
   assert((await tool('list_projects')).some(item => item.id === p.id))
   const mcpProject = await tool('get_project', { projectId: p.id }); assert.equal(mcpProject.title, p.title); assert.equal(mcpProject.documents.length, 4); assert(!JSON.stringify(mcpProject).includes(fakeKey))
   assert(Array.isArray(await tool('check_project', { projectId: p.id })))

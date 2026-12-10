@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { Plus, Upload, FileText, Check, Trash2, Sparkles, ArrowRight, ExternalLink as LinkIcon, Search, ShieldCheck, CircleAlert, Info, ImagePlus, Workflow, History, Eye, Pencil, CheckCheck, ChevronRight } from 'lucide-react'
 import type { Project, DraftKind, TaskKind, Finding, Reference, DocumentRole } from '../../shared/types'
@@ -49,8 +49,9 @@ export function References({ project: p, edit, generate, canSearch, disabled = f
   </>
 }
 const draftLabels: Record<DraftKind, string> = { claims: '权利要求书', specification: '说明书', abstract: '说明书摘要' }
-export function Drafts({ project: p, edit, generate, importFigures, exportFigure, disabled = false }: Base & { generate: (kind: TaskKind) => void; importFigures: () => void; exportFigure: (id: string, format: 'svg' | 'json' | 'pdf' | 'png') => void }) {
-  const [tab, setTab] = useState<DraftKind | 'figures'>('claims'); const [preview, setPreview] = useState(false); const [versions, setVersions] = useState(false)
+export function Drafts({ project: p, edit, generate, importFigures, exportFigure, focusKind, disabled = false }: Base & { generate: (kind: TaskKind) => void; importFigures: () => void; exportFigure: (id: string, format: 'svg' | 'json' | 'pdf' | 'png') => void; focusKind?:DraftKind }) {
+  const [tab, setTab] = useState<DraftKind | 'figures'>(focusKind || 'claims'); const [preview, setPreview] = useState(false); const [versions, setVersions] = useState(false)
+  useEffect(() => { if(focusKind) setTab(focusKind) }, [focusKind])
   const pending = p.facts.filter(f => !f.confirmed).length
   const usable = useMemo(() => tab === 'figures' ? 0 : usableFacts(p).length, [tab, p.facts, p.documents, p.brief])
   const ready = usable > 0

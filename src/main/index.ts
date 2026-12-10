@@ -15,6 +15,7 @@ import { McpController } from './mcp'
 import { buildMcpClientConfig } from '../core/mcp-config'
 import { renderFigure, layoutFigure } from './figure-renderer'
 import { figurePdf } from './figure-export'
+import { assessQuality } from '../core/quality'
 import type { Project, TaskKind, SettingsInput, WorkflowOptions, McpClient } from '../shared/types'
 
 const directory = fileURLToPath(new URL('.', import.meta.url))
@@ -69,7 +70,7 @@ function setupIPC() {
     idle(); const p = await store.load(id)
     const output = await dialog.showSaveDialog(window, { title: '导出可编辑 Word', defaultPath: safeName(p.title || p.name) + '-申请文件草稿.docx', filters: [{ name: 'Word', extensions: ['docx'] }] })
     if (output.canceled || !output.filePath) return null
-    await writeFile(output.filePath, await buildDocx({ ...p, name: p.title || p.name })); return output.filePath
+    await writeFile(output.filePath, await buildDocx({ ...p, name: p.title || p.name })); await writeFile(output.filePath.replace(/\.docx$/i,'')+'-待确认清单.md',service.exportReviewChecklist(p),'utf8'); return output.filePath
   })
   register('export:project', async (id: string) => {
     const p = await store.load(id)
@@ -92,12 +93,14 @@ function setupIPC() {
   })
   register('model:cancel', () => { testing?.abort(); return service.cancel() })
   register('model:generate', (id: string, task: TaskKind, instructions?: string) => {
-    if (!['facts', 'claims', 'specification', 'abstract', 'research', 'titles', 'automatic'].includes(task)) throw new Error('任务类型无效')
+    if (!['facts', 'claims', 'specification', 'abstract', 'research', 'titles', 'automatic', 'review'].includes(task)) throw new Error('任务类型无效')
     return service.runTask(id, task, instructions)
   })
   register('workflow:start', (id: string, options?: WorkflowOptions) => service.startWorkflow(id, options))
   register('workflow:task', (id: string) => service.getTask(id))
   register('workflow:cancel', (id: string) => service.cancelTask(id))
+  register('quality:answer', (id:string, answers:{id:string;answer:string}[], sourceHash:string) => service.answerClarifications(id,answers,sourceHash,'user'))
+  register('quality:confirm', (id:string, fingerprint:string) => service.confirmQuality(id,fingerprint))
   register('skills:info', () => getSkillInfo())
   register('mcp:status', () => mcp.status())
   register('mcp:copyConfig', (client: McpClient) => clipboard.writeText(buildMcpClientConfig(mcp.status(), client)))
@@ -125,7 +128,7 @@ async function invokeMcp(tool: string, args: Record<string, unknown>) {
     case 'create_project': return service.createProject(String(args.name || ''), String(args.brief || ''))
     case 'get_project': {
       const p = await service.loadProject(id)
-      return { ...p, documents: p.documents.map(d => ({ id: d.id, name: d.name, role: d.role, included: d.included, characters: d.text.length, pages: d.pages?.length })), history: p.history.map(h => ({ id: h.id, kind: h.kind, createdAt: h.createdAt, characters: h.text.length })) }
+      return { ...p, quality:assessQuality(p), documents: p.documents.map(d => ({ id: d.id, name: d.name, role: d.role, included: d.included, characters: d.text.length, pages: d.pages?.length })), history: p.history.map(h => ({ id: h.id, kind: h.kind, createdAt: h.createdAt, characters: h.text.length })) }
     }
     case 'import_documents': return service.importPaths(id, args.filePaths as string[])
     case 'recommend_titles': return service.startTask(id, 'titles', String(args.instructions || ''))
@@ -133,7 +136,9 @@ async function invokeMcp(tool: string, args: Record<string, unknown>) {
     case 'generate_patent': return service.startWorkflow(id, { resume: args.resume === true, search: typeof args.search === 'boolean' ? args.search : undefined, instructions: String(args.instructions || '') })
     case 'get_task': return service.getTask(String(args.taskId))
     case 'cancel_task': await service.cancelTask(String(args.taskId)); return { requested: true }
-    case 'check_project': return checkProject(await service.loadProject(id))
+    case 'check_project': return assessQuality(await service.loadProject(id)).issues
+    case 'review_project': return service.startTask(id,'review')
+    case 'answer_clarifications': return service.answerClarifications(id,args.answers as {id:string;answer:string}[],String(args.sourceHash||''),'mcp')
     case 'export_docx': return { path: await service.exportDraft(await service.loadProject(id)) }
     default: throw new Error('工具不存在')
   }

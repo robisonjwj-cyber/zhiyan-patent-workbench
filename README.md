@@ -1,10 +1,10 @@
 # 知研 · 专利工作台
 
-Windows 本地专利写作软件，当前版本0.3.1。导入一篇或多篇 PDF、DOCX、TXT/Markdown 后，可自动提取事实、分析保护方向、推荐三个标题、撰写申请文件，并导出可编辑 Word 和待确认清单。资料与项目保存在本机，分析和生成需要调用自己配置的模型 API。
+Windows 本地专利写作软件，当前版本0.4.0。导入一篇或多篇 PDF、DOCX、TXT/Markdown 后，可自动提取事实、分析保护方向、推荐三个标题、撰写申请文件，并导出可编辑 Word 和待确认清单。资料与项目保存在本机，分析和生成需要调用自己配置的模型 API。
 
 ## 直接使用
 
-双击 `启动知研.cmd`，或打开 `release/Zhiyan-Patent-Workbench-0.3.1-x64.exe`。便携版无需另装 Node.js 或 Python，首次解压启动可能稍慢。沿用原有项目和 API 配置。
+双击 `启动知研.cmd`，或打开 `release/Zhiyan-Patent-Workbench-0.4.0-x64.exe`。便携版无需另装 Node.js 或 Python，首次解压启动可能稍慢。沿用原有项目和 API 配置。
 
 1. 打开“模型与 API 设置”，填写服务商提供的地址、模型 ID、Key 和协议，保存并测试。
 2. 新建项目，名称及专利题目可以暂不填写。导入或直接拖入本机 PDF/DOCX/TXT/Markdown 文件，也可粘贴文字。
@@ -16,6 +16,16 @@ Windows 本地专利写作软件，当前版本0.3.1。导入一篇或多篇 PDF
 机器提取且定位成功的事实可用于生成初稿，不要求先逐条确认。程序始终保留其“待人工核验”状态，不会把机器定位冒称为用户确认。公开论文只能作为参考证据；没有自有改进或实验记录时，输出会保留具体缺口，不能将论文内容自动变成原创贡献。
 
 0.3.1修复较大资料和数百条事实下，打开项目、切页及输入正文时重复执行原文规范化造成的卡顿。相同原文复用有容量限制的计算结果；资料改动后重新校验，证据标准保持不变。附图工作台在左侧直接进入，编辑器按需加载。
+
+## 0.4.0 质量控制
+
+每章生成后检查文档边界，异常响应保留原文，并最多重试一次；两次均不合格时保留已有正文。全文完成后结合实际附图复核，候选修正先验证再采用，旧版本保留。权利要求在终审修正阶段冻结，模型要求修改时列为待修订问题。
+
+资料中存在影响技术条件、步骤或范围的歧义时，流程停在“等待补充”。质量面板展示问题及来源事实；填写答复后按检查点继续。修改原始依据会使旧答复失效，原答复仍留在历史。缺少实验数据会如实标注，不以虚构实验补齐。
+
+“流程完成”仅表示任务执行结束。质量面板区分需补充、需修订、待人工核对及人工已确认；人工确认需要确认可用事实并明确勾选当前稿件，后续内容修改会使确认失效。可点击“重新复核并修正当前稿件”重新调用模型复核。导出 Word 时同时保存待确认清单。结构和引用检查不等于实质专利审查。
+
+MCP 遇到 awaiting_input 时先通过 get_project 取得问题和 clarifications.sourceHash，向用户收集答复，再调用 answer_clarifications（携带同一来源版本），然后 generate_patent 带 resume:true。review_project 对当前稿件重新复核；两种模型操作均会使用已配置 API。MCP 不提供冒充人工确认的接口。章节重试及终审修正会增加有限次数的 API 调用，具体用量见运行记录。
 
 ## 批量确认与附图编辑
 
@@ -55,7 +65,7 @@ Windows 本地专利写作软件，当前版本0.3.1。导入一篇或多篇 PDF
 
 侧栏打开“本机 MCP 接入”，手动开启并复制客户端配置。使用官方 MCP Streamable HTTP 协议，监听 `127.0.0.1`，要求 Bearer 凭证。默认关闭，开启选择、端口和凭证会跨重启保留。软件需保持运行。
 
-提供11个工具：`list_projects`、`create_project`、`get_project`、`import_documents`、`recommend_titles`、`extract_facts`、`generate_patent`、`get_task`、`cancel_task`、`check_project`、`export_docx`。导入使用本机绝对路径。生成返回任务ID，通过 `get_task` 查询；`generate_patent` 可带 `resume:true` 续跑。GUI 与 MCP 共用任务锁和数据服务，不能同时写入运行中的项目。
+提供13个工具：`list_projects`、`create_project`、`get_project`、`import_documents`、`recommend_titles`、`extract_facts`、`generate_patent`、`get_task`、`cancel_task`、`check_project`、`export_docx`、`answer_clarifications`、`review_project`。导入使用本机绝对路径。生成返回任务ID，通过 `get_task` 查询；`generate_patent` 可带 `resume:true` 续跑。GUI 与 MCP 共用任务锁和数据服务，不能同时写入运行中的项目。
 
 在面板的“Agent客户端”中选择 **Codex（TOML）** 或 **WorkBuddy（JSON）**，点击“复制接入配置”。复制使用Electron原生剪贴板；也可“选择全部”后按Ctrl+C。配置内容包含当前本机地址和凭证，软件不会修改你的Agent配置文件。
 

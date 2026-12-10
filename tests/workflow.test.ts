@@ -24,7 +24,9 @@ async function fixture(failStage = '', malformed = false) {
     } else if (prompt.includes('[STAGE:analysis]') || prompt.includes('[STAGE:titles]')) text = JSON.stringify({ titles: [{ title: '一种压力控制方法', rationale: '突出控制过程' }, { title: '一种阀门调节装置', rationale: '突出装置' }, { title: '一种管道压力调节方法', rationale: '突出应用对象' }], innovation: { technicalField: '控制技术', problem: '调节管道压力', solution: '采集压力并调整阀门', contribution: '【待确认：与现有技术的差异】', effects: ['【待补充：实验效果】'], steps: ['采集压力', '调整阀门开度'], missingInfo: ['实测效果尚未提供'], sourceIds: [] } })
     else if (prompt.includes('[STAGE:figurePlan]')) { const data = JSON.parse(prompt.split('案件数据：\n')[1].split('\n')[0]); text = JSON.stringify({ figures: [{ kind: 'flow', title: '压力控制流程', sourceFactIds: data.facts.map((f: { id: string }) => f.id), direction: 'DOWN', nodes: [{ id: 'a', label: '采集压力' }, { id: 'b', label: '调整阀门开度' }], edges: [{ id: 'ab', source: 'a', target: 'b' }] }] }) }
     else if (prompt.includes('[STAGE:claims]')) text = '1. 一种压力控制方法，其特征在于，采集压力并调整阀门开度。'
-    else if (prompt.includes('[STAGE:review]')) text = '## 待确认清单\n- 实测效果待补充。\n- 创造性待检索。'
+    else if (prompt.includes('[STAGE:clarify]')) text = JSON.stringify({questions:[]})
+    else if (prompt.includes('[STAGE:specification]')) text = '## 技术领域\n控制技术。\n## 背景技术\n【待补充：查新】\n## 发明内容\n采集压力并调阀。\n## 附图说明\n图1为压力控制流程。\n## 具体实施方式\n传感器采集压力，控制器调整阀门。'
+    else if (prompt.includes('[STAGE:review]')||prompt.includes('[STAGE:verifyConsistency]')) text = JSON.stringify({summary:'实测效果待补充，创造性待检索。',issues:[],corrections:{}})
     else if (prompt.includes('[STAGE:')) text = '传感器采集压力，控制器根据压力调整阀门开度。【待补充：具体阈值及实验效果】'
     return { text, inputTokens: 20, outputTokens: 30, citations: [] }
   }

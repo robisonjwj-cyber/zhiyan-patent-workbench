@@ -78,7 +78,7 @@ try {
   await page.getByRole('button', { name: '申请文件', exact: true }).click()
   await page.getByRole('button', { name: '生成草稿', exact: true }).click()
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="权利要求书编辑器"]')?.value.includes('压力控制装置'))
-  await page.getByRole('button', { name: '附图', exact: false }).filter({ hasText: '附图' }).first().click()
+  await page.locator('.editor-tabs').getByRole('button', { name: '附图', exact: false }).filter({ hasText: '附图' }).first().click()
   await page.getByRole('button', { name: '制作附图', exact: true }).click()
   await page.getByLabel('附图名称', { exact: true }).fill('方法流程图')
   await page.locator('.react-flow__node').first().click()

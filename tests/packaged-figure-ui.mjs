@@ -20,7 +20,7 @@ try {
   await page.getByLabel('项目名称', { exact: true }).fill('附图本地依赖验证')
   await page.getByRole('button', { name: '创建项目', exact: true }).click()
   await page.getByRole('navigation').getByRole('button', { name: '申请文件', exact: true }).click()
-  await page.getByRole('button', { name: /^附图/ }).click()
+  await page.locator('.editor-tabs').getByRole('button', { name: /^附图/ }).click()
   await page.getByRole('button', { name: '制作附图', exact: true }).click()
   await page.getByRole('button', { name: '化学结构', exact: true }).click()
   await page.getByLabel('化学结构文本').fill('CCO')

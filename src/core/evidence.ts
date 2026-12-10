@@ -1,9 +1,29 @@
 import type { EvidenceIssue, Fact, Project, SourceDocument, SourceSegment } from '../shared/types'
 
 interface NormalizedSource { text: string; starts: number[]; ends: number[] }
+const normalizedCache = new Map<string, NormalizedSource>()
+const MAX_CACHE_ENTRIES = 32
+const MAX_CACHE_CHARS = 1_000_000
+let cachedChars = 0
+
+function normalizedSource(source: string): NormalizedSource {
+  const found = normalizedCache.get(source)
+  if (found) { normalizedCache.delete(source); normalizedCache.set(source, found); return found }
+  const result = buildNormalizedSource(source)
+  // Exact source strings are the keys: an edited source can never reuse stale offsets.
+  if (source.length <= MAX_CACHE_CHARS) {
+    while (normalizedCache.size >= MAX_CACHE_ENTRIES || cachedChars + source.length > MAX_CACHE_CHARS) {
+      const oldest = normalizedCache.keys().next().value
+      if (oldest === undefined) break
+      normalizedCache.delete(oldest); cachedChars -= oldest.length
+    }
+    normalizedCache.set(source, result); cachedChars += source.length
+  }
+  return result
+}
 
 // Keep a character map so a normalized match always resolves back to untouched source text.
-function normalizedSource(source: string): NormalizedSource {
+function buildNormalizedSource(source: string): NormalizedSource {
   let text = ''
   const starts: number[] = [], ends: number[] = []
   for (const part of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(source)) {

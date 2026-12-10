@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { Download, ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Figure, Project } from '../../shared/types'
-import { FigureStudio } from './figure-studio'
+const FigureStudio = lazy(() => import('./figure-studio').then(module => ({ default: module.FigureStudio })))
 
 type ExportFormat = 'svg' | 'json' | 'pdf' | 'png'
 export function FigureGallery({ project, edit, disabled, importFigures, exportFigure }: { project: Project; edit: (fn: (p: Project) => Project) => void; disabled: boolean; importFigures: () => void; exportFigure: (id: string, format: ExportFormat) => void }) {
@@ -28,6 +28,6 @@ export function FigureGallery({ project, edit, disabled, importFigures, exportFi
       <span className="figure-hash">{figure.spec ? '可编辑 · ' + ({ flow: '流程图', apparatus: '装置示意', chemical: '化学结构', chart: '真实数据曲线' }[figure.spec.kind]) : '原始导入图片'} · {figure.width} × {figure.height}</span>
     </article>)}</div>
     {!project.figures.length && <div className="panel empty"><h3>还没有附图</h3><p>可以导入真实图纸，或制作有出处的矢量附图。</p></div>}
-    {editing && <FigureStudio project={project} figure={editing === 'new' ? undefined : editing} onSave={save} onClose={() => setEditing(null)} />}
+    {editing && <Suspense fallback={<div role="status">正在打开附图编辑器…</div>}><FigureStudio project={project} figure={editing === 'new' ? undefined : editing} onSave={save} onClose={() => setEditing(null)} /></Suspense>}
   </>
 }

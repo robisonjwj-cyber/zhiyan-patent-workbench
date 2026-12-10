@@ -18,7 +18,7 @@ async function compare(root) {
 }
 await compare('out'); await compare('resources/third-party')
 const pkg = JSON.parse(asar.extractFile(archive, 'package.json').toString())
-assert.equal(pkg.version, '0.3.0')
+assert.equal(pkg.version, JSON.parse(await readFile('package.json', 'utf8')).version)
 const sourceWasm = require.resolve('@rdkit/rdkit/RDKit_minimal.wasm')
 const wasm = join(archive + '.unpacked', relative(resolve('.'), sourceWasm))
 assert((await stat(wasm)).size > 1_000_000)

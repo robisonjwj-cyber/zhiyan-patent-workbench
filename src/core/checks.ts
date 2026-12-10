@@ -33,8 +33,9 @@ export function checkProject(p: Project): Finding[] {
   }
   if (!p.references.length) add('references-empty', 'warning', '尚未录入现有技术证据', '初稿可以继续整理，新颖性与创造性需基于真实对比文献复核。')
   else if (p.references.some(r => !r.verified)) add('references-pending', 'warning', '有对比文献尚未核验', '打开来源，核对公开日、全文及相关段落。')
+  const hash = Object.keys(p.draftContexts).some(kind => p.drafts[kind as keyof typeof p.drafts]) ? contextHash(p) : undefined
   for (const kind of ['claims', 'specification', 'abstract'] as const) {
-    if (p.drafts[kind] && p.draftContexts[kind] && p.draftContexts[kind] !== contextHash(p)) add(`stale-${kind}`, 'warning', '技术事实或证据已更新', `${{ claims: '权利要求书', specification: '说明书', abstract: '摘要' }[kind]}需要与最新事实及附图重新核对。`)
+    if (p.drafts[kind] && p.draftContexts[kind] && p.draftContexts[kind] !== hash) add(`stale-${kind}`, 'warning', '技术事实或证据已更新', `${{ claims: '权利要求书', specification: '说明书', abstract: '摘要' }[kind]}需要与最新事实及附图重新核对。`)
   }
   const cited = new Set([...p.drafts.specification.matchAll(/图\s*(\d+)/g)].map(m => +m[1]))
   for (const n of cited) if (n > p.figures.length || n < 1) add('figure-reference', 'error', `正文引用的图 ${n} 不存在`, '补充该图或修正图号，不要求固定附图数量。')

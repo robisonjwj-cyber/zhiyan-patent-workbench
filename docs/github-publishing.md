@@ -1,11 +1,11 @@
 # GitHub 源码与软件下载发布
 
-本轮用户选择公开源码和下载包；尚未创建仓库、上传源码或发布 Release。
+本轮用户选择公开源码和下载包，仓库名确定为 `zhiyan-patent-workbench`，自有代码与原创图标授权确定为 GPL-3.0-only。尚未关联远程仓库、上传源码或发布 Release。
 
 ## 需要确定
 
-1. 用于发布的 GitHub 账号或组织，以及仓库名。可用 `zhiyan-patent-workbench`；也可以提供已有空仓库的 HTTPS 链接。
-2. 本项目采用的许可证和署名。目前 package.json 标为 UNLICENSED。选定后添加根 LICENSE 并同步 package.json；第三方许可证继续独立保留。公开仓库不等于自动授予完整开源使用权限。
+1. 用于发布的 GitHub 账号或组织。创建 `zhiyan-patent-workbench` 空仓库后，提供其 HTTPS 链接。
+2. 如需要个人或组织署名，提供希望公开的作者名；当前 package.json 作者为 Local Patent Workbench。根 LICENSE 已使用 GNU 发布的 GPLv3 完整文本，package.json 与锁文件声明 GPL-3.0-only；第三方许可证继续独立保留。
 3. GitHub 登录授权。通过客户端连接或浏览器登录，不要在聊天里发送密码、Token 或模型 API Key。
 
 ## 发布结构
@@ -18,7 +18,7 @@
 ## 操作顺序
 
 1. 在 GitHub 新建 Public 空仓库。导入现有本地 Git 项目时，不在网页重复初始化 README、.gitignore 或 LICENSE。
-2. 完成本地许可证、说明、实际提交与历史检查后，将源码推送到仓库。当前本地尚未设置 remote。
+2. 完成本地说明、实际提交与历史检查及第三方许可复核后，将源码推送到仓库。当前本地尚未设置 remote。现有0.4.3 EXE在选定GPL前构建，公开下载前需重新构建含根LICENSE的发布包，并更新校验文件。
 3. 为已验证的提交创建版本标签，在 Releases 中选择 Draft a new release，填入版本及更新说明。
 4. 添加对应的 Windows EXE 和 SHA-256 校验文件，先保存草稿检查，最后发布。用户从 Releases 下载 EXE；开发者从 Code 获取源码。
 

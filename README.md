@@ -21,7 +21,11 @@ Windows 本地专利写作软件，当前版本0.4.3。导入一篇或多篇 PDF
 
 EXE 与程序窗口采用蓝色文档、知识节点图标，提供16至256像素的7档 Windows 图标与1024像素PNG。可编辑源文件在 resources/branding/icon.svg，执行 `npm run icons` 可重新生成PNG与ICO。启用可执行文件资源编辑以实际写入图标；未配置代码签名。专利生成逻辑沿用0.4.2。
 
-源码与软件下载的发布步骤见 [GitHub 发布说明](docs/github-publishing.md)。当前项目许可证仍待所有者确定，尚未上传或公开发布。
+源码与软件下载的发布步骤见 [GitHub 发布说明](docs/github-publishing.md)。项目采用 GPL-3.0-only，计划发布仓库为 `zhiyan-patent-workbench`。
+
+## 许可证
+
+本项目自行编写的代码和原创图标采用 **GNU GPL 第3版（GPL-3.0-only）**，完整条款见 [LICENSE](LICENSE)。本程序不提供适销性或特定用途适用性保证。第三方软件及随附 Skill 资源保留各自版权和许可证，分别见 resources/third-party 与 resources/patent-skill，不因本项目授权而改变。
 
 ## 0.4.2 成稿要求与来源确认
 

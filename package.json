@@ -4,7 +4,7 @@
   "private": true,
   "description": "知研 · 本地专利写作工作台",
   "author": "Local Patent Workbench",
-  "license": "UNLICENSED",
+  "license": "GPL-3.0-only",
   "main": "./out/main/index.js",
   "type": "module",
   "scripts": {
@@ -61,6 +61,7 @@
     "files": [
       "out/**/*",
       "package.json",
+      "LICENSE",
       "resources/patent-skill/**/*",
       "resources/branding/**/*",
       "resources/third-party/**/*"

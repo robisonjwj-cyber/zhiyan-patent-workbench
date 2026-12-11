@@ -4,6 +4,8 @@ Windows 本地专利写作软件，当前版本0.4.3。导入一篇或多篇 PDF
 
 ## 直接使用
 
+[Windows x64 下载](https://github.com/robisonjwj-cyber/zhiyan-patent-workbench/releases/latest) · [源代码](https://github.com/robisonjwj-cyber/zhiyan-patent-workbench)
+
 双击 `启动知研.cmd`，或打开 `release/Zhiyan-Patent-Workbench-0.4.3-x64.exe`。便携版无需另装 Node.js 或 Python，首次解压启动可能稍慢。沿用原有项目和 API 配置。
 
 1. 打开“模型与 API 设置”，填写服务商提供的地址、模型 ID、Key 和协议，保存并测试。

@@ -1,10 +1,10 @@
 # GitHub 源码与软件下载发布
 
-本轮用户选择公开源码和下载包，仓库名确定为 `zhiyan-patent-workbench`，自有代码与原创图标授权确定为 GPL-3.0-only。尚未关联远程仓库、上传源码或发布 Release。
+用户选择公开源码和下载包，GitHub账号为 `robisonjwj-cyber`，仓库名为 `zhiyan-patent-workbench`，自有代码与原创图标授权为 GPL-3.0-only。发布地址：https://github.com/robisonjwj-cyber/zhiyan-patent-workbench 。实际公开状态以远端仓库及 Releases 为准。
 
 ## 需要确定
 
-1. 用于发布的 GitHub 账号或组织。创建 `zhiyan-patent-workbench` 空仓库后，提供其 HTTPS 链接。
+1. 目标仓库：`robisonjwj-cyber/zhiyan-patent-workbench`，源码分支使用 `main`，Windows 下载包作为 Releases 附件。
 2. 如需要个人或组织署名，提供希望公开的作者名；当前 package.json 作者为 Local Patent Workbench。根 LICENSE 已使用 GNU 发布的 GPLv3 完整文本，package.json 与锁文件声明 GPL-3.0-only；第三方许可证继续独立保留。
 3. GitHub 登录授权。通过客户端连接或浏览器登录，不要在聊天里发送密码、Token 或模型 API Key。
 
@@ -18,7 +18,7 @@
 ## 操作顺序
 
 1. 在 GitHub 新建 Public 空仓库。导入现有本地 Git 项目时，不在网页重复初始化 README、.gitignore 或 LICENSE。
-2. 完成本地说明、实际提交与历史检查及第三方许可复核后，将源码推送到仓库。当前本地尚未设置 remote。现有0.4.3 EXE在选定GPL前构建，公开下载前需重新构建含根LICENSE的发布包，并更新校验文件。
+2. 完成本地说明、实际提交与历史检查及第三方许可复核后，将源码推送到仓库。0.4.3公开下载包已经重新构建，包含GPL完整LICENSE，许可元数据及SHA-256校验文件同步更新。可运行 `node scripts/audit-publication.mjs` 对全部本地Git引用的历史对象进行常见密钥模式及敏感文件名扫描；该检查不保证识别所有敏感信息。
 3. 为已验证的提交创建版本标签，在 Releases 中选择 Draft a new release，填入版本及更新说明。
 4. 添加对应的 Windows EXE 和 SHA-256 校验文件，先保存草稿检查，最后发布。用户从 Releases 下载 EXE；开发者从 Code 获取源码。
 

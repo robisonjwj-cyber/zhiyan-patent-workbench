@@ -16,7 +16,9 @@ export interface QualityAssessment { status: 'needs_clarification' | 'needs_revi
 export interface ClarificationQuestion { id: string; question: string; sourceFactIds: string[]; answer?: string; answeredAt?: string; origin?: 'user' | 'mcp' }
 export interface Clarifications { sourceHash: string; questions: ClarificationQuestion[] }
 export interface RejectedOutput { id: string; stage: string; text: string; reason: string; createdAt: string }
-export interface WorkflowState { job: JobInfo; completedSteps: string[]; sourceHash: string; resumeHash?: string; logs: { at: string; stage: string; message: string }[]; report?: string; sections?: Record<string, string>; pendingOutput?: { stage: string; text: string; reason: string }; searchRequested?: boolean }
+export interface SourceFinding { kind: DraftKind; statement: string; sourceFactIds: string[]; reason: string; questionId?: string }
+export interface SourceAudit { fingerprint: string; findings: SourceFinding[] }
+export interface WorkflowState { job: JobInfo; completedSteps: string[]; sourceHash: string; resumeHash?: string; logs: { at: string; stage: string; message: string }[]; report?: string; sections?: Record<string, string>; pendingOutput?: { stage: string; text: string; reason: string }; searchRequested?: boolean; instructions?: string }
 export interface WorkflowOptions { resume?: boolean; search?: boolean; instructions?: string }
 export interface ModelCapability { id: string; maxOutputTokens?: number; contextWindow?: number }
 export interface McpStatus { enabled: boolean; endpoint?: string; token?: string; clientConfig?: string; port?: number }
@@ -33,6 +35,7 @@ export interface Project {
   title?: string; titleCandidates?: TitleCandidate[]; titleHistory?: TitleBatch[]; innovation?: InnovationPlan
   extractionIssues?: EvidenceIssue[]; workflow?: WorkflowState; draftMode?: 'reviewed' | 'automatic'
   quality?: QualityAssessment; clarifications?: Clarifications; rejectedOutputs?: RejectedOutput[]
+  sourceAudit?: SourceAudit
   reviewIssues?: { fingerprint: string; issues: QualityIssue[] }
   clarificationHistory?: Clarifications[]
   qualityReport?: string

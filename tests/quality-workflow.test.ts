@@ -21,7 +21,7 @@ async function fixture(options:{contaminated?:boolean;neverRepair?:boolean;quest
     else if(stage==='clarify')text=JSON.stringify({questions:options.questions?[{question:'两个触发条件同时满足时，应先停泵还是保持运行？',sourceFactIds:data().facts.map((f:{id:string})=>f.id)}]:[]})
     else if(stage==='claims'){claims++;text=options.contaminated&&(claims===1||options.neverRepair)?'1. 一种压力控制方法。\n# 说明书\n其他章节混入。':'1. 一种压力控制方法，其特征在于，采集压力并调整阀门。'}
     else if(stage==='figurePlan'){figureCalls++;text=JSON.stringify({figures:[{kind:'flow',title:'压力控制流程',sourceFactIds:data().facts.map((f:{id:string})=>f.id),nodes:[{id:'n',label:options.invalidFigure&&(figureCalls===1||options.figureNeverRepair)?'压力99MPa':'采集压力'}],edges:[]}]})}
-    else if(stage==='review'||stage==='verifyConsistency')text=options.badVerification&&stage==='verifyConsistency'?'bad JSON':JSON.stringify({summary:'核对了实际附图与章节',issues:options.reviewError?[{kind:'claims',level:'error',detail:'需要人工决定一个保护范围问题'}]:[],corrections:options.fixFinal&&stage==='review'?{specification:'## 技术领域\n压力控制。\n## 背景技术\n未联网查新。\n## 发明内容\n采集压力并调整阀门。\n## 附图说明\n图1为压力控制流程。\n## 具体实施方式\n控制器采集压力并控制阀门。'}:{}})
+    else if(stage==='review'||stage==='verifyConsistency')text=options.badVerification&&stage==='verifyConsistency'?'bad JSON':JSON.stringify({sourceFindings:[],summary:'核对了实际附图与章节',issues:options.reviewError?[{kind:'claims',level:'error',detail:'需要人工决定一个保护范围问题'}]:[],corrections:options.fixFinal&&stage==='review'?{specification:'## 技术领域\n压力控制。\n## 背景技术\n未联网查新。\n## 发明内容\n采集压力并调整阀门。\n## 附图说明\n图1为压力控制流程。\n## 具体实施方式\n控制器采集压力并控制阀门。'}:{}})
     else if(stage==='abstract')text='本方案公开一种采集压力并调整阀门的控制方法。'
     return{text,citations:[],inputTokens:10,outputTokens:20}
   }})

@@ -30,7 +30,7 @@ const toolSchemas = {
   cancel_task: z.strictObject({ taskId: z.string().min(1) }),
   check_project: z.strictObject({ projectId }),
   review_project: z.strictObject({projectId}),
-  answer_clarifications: z.strictObject({ projectId, sourceHash:z.string().min(1), answers:z.array(z.strictObject({id:z.string().min(1),answer:z.string().trim().min(1).max(3000)})).min(1).max(10) }),
+  answer_clarifications: z.strictObject({ projectId, sourceHash:z.string().min(1), answers:z.array(z.strictObject({id:z.string().min(1),answer:z.string().trim().min(1).max(3000)})).min(1).max(50) }),
   export_docx: z.strictObject({ projectId })
 }
 
@@ -223,7 +223,7 @@ export class McpController {
     if (!this.current.enabled || this.connections.size >= this.maxSessions) {
       this.reject(response, 503, '本机 MCP 会话已达上限，请关闭空闲会话或稍后重试。'); return
     }
-    const server = new McpServer({ name: 'patent-workbench-local', version: '0.4.1' }, { maxToolInputElements: 10_000, instructions:'生成和复核会调用用户配置的付费模型。generate_patent返回后台任务ID，使用get_task查询。awaiting_input表示必须get_project读取澄清问题并向用户询问，未经用户授权不得自行决定技术方案；答复后answer_clarifications，再generate_patent(resume:true)。completed仅表示流程结束，应读取quality.status和issues，不能称已人工审核或可授权。review_project可复核并进行有上限的有据修正，复核仍有说明书或摘要错误时最多定向重修一次；客户端答复不会标记人工审核完成。' })
+    const server = new McpServer({ name: 'patent-workbench-local', version: '0.4.2' }, { maxToolInputElements: 10_000, instructions:'生成和复核会调用用户配置的付费模型。generate_patent返回后台任务ID，使用get_task查询。awaiting_input表示必须get_project读取澄清问题并向用户询问，未经用户授权不得自行决定技术方案；答复后answer_clarifications，再generate_patent(resume:true)。completed仅表示流程结束，应读取quality.status和issues，不能称已人工审核或可授权。review_project可复核并进行有上限的有据修正，复核仍有说明书或摘要错误时最多定向重修一次；客户端答复不会标记人工审核完成。' })
     for (const [name, schema] of Object.entries(toolSchemas)) {
       server.registerTool(name, { inputSchema: schema, description: name==='answer_clarifications'?'提交用户/经授权客户端的技术澄清答复；sourceHash从最新get_project.clarifications获取，不能沿用旧版本。':name==='review_project'?'调用已配置模型，重新复核并有限修正现有稿件；返回任务ID。':name==='generate_patent'?'启动真实模型后台自动成稿；等待澄清时需用户答复后resume，完成后仍须检查quality。':undefined, annotations:{ readOnlyHint:['list_projects','get_project','get_task','check_project'].includes(name),destructiveHint:false } }, async (args: Record<string, unknown>): Promise<CallToolResult> => {
         try {

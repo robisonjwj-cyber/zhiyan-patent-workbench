@@ -1,0 +1,39 @@
+{
+  "version": "0.4.2",
+  "date": "2026-12-11",
+  "scope": ["Persist drafting requirements across restart, clarification and resume", "Attribute and explicitly confirm important unsupported technical inferences"],
+  "executable": "release/Zhiyan-Patent-Workbench-0.4.2-x64.exe",
+  "size": 178530139,
+  "sha256": "ba41762b74cbb22a3619ef582a1210aeff7d9d932e007a24a118dcd594d3bc21",
+  "tests": 275,
+  "testFiles": 22,
+  "typecheck": true,
+  "packageAssetsMatched": 30,
+  "portableLaunch": true,
+  "qualityDesktopChecks": 9,
+  "automationSmokeChecks": 29,
+  "targetedDesktopMcp": {
+    "normalRestart": true,
+    "requirementsPreservedEveryCall": true,
+    "inferenceMarkedAndBlocked": true,
+    "changedResumeRequirementsRejected": true,
+    "mcpAnswerAttributed": true,
+    "wordReflectsActualAnswer": true,
+    "simulatedModelCalls": 19,
+    "result": "outputs/requirements-source-smoke/result.json"
+  },
+  "realApi": {
+    "scope": "Short synthetic source audit through MCP, not a full patent generation",
+    "model": "workbuddy/deepseek-v4.1-flash",
+    "taskStatus": "awaiting_input",
+    "quality": "needs_clarification",
+    "findings": 1,
+    "modelCalls": 2,
+    "inputTokens": 4313,
+    "outputTokens": 5196,
+    "wordIncludesSourceMarker": true,
+    "noHumanConfirmation": true,
+    "result": "outputs/real-source-audit-042/结果.json"
+  },
+  "codeReview": "Two Important bypass cases fixed with red/green regression tests; limited read-only re-review approved"
+}

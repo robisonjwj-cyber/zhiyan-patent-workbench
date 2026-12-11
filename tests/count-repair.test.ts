@@ -24,7 +24,7 @@ async function fixture(options:{stillWrong?:boolean;changeClaims?:boolean;oversi
     if(stage==='review')corrections={specification:original.failedCandidate}
     if(stage==='verifyConsistency'&&(++verification===1||options.stillWrong))issues=[{kind:'specification',level:'error',detail:original.remainingIssue}]
     if(stage==='repairConsistency')corrections={specification:fixed,...(options.changeClaims?{claims:'1. 一种改变阈值为99℃的控制方法。'}:{}),...(options.oversizeAbstract?{abstract:'字'.repeat(314)}:{})}
-    return{text:JSON.stringify({summary:'复核实际计数规则',issues,corrections}),citations:[],inputTokens:10,outputTokens:20}
+    return{text:JSON.stringify({sourceFindings:[],summary:'复核实际计数规则',issues,corrections}),citations:[],inputTokens:10,outputTokens:20}
   }})
   await service.runTask(p.id,'review')
   return{saved:await store.load(p.id),original,fixed,stages,prompts}

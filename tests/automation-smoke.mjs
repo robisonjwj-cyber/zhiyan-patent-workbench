@@ -58,7 +58,7 @@ const server = createServer(async (req, res) => {
     calls.push({ stage, model: request.model, maxTokens: request.max_completion_tokens ?? request.max_tokens, systemMessage: request.messages?.[0]?.role === 'system' })
     let text = '连接成功'
     if (stage === 'extraction') {
-      const segments = JSON.parse(prompt.split('[SEGMENTS]\n')[1])
+      const segments = JSON.parse(prompt.split('[SEGMENTS]\n')[1].split('\n')[0])
       text = JSON.stringify({ facts: [...segments.map(s => ({ text: s.text, segmentId: s.id, sourceId: s.sourceId })), { text: '无来源效果提升999999倍', segmentId: segments[0].id, quote: '材料原文中不存在的999999 MPa' }] })
     } else if (stage === 'analysis' || stage === 'titles') {
       titleBatch++
@@ -76,7 +76,7 @@ const server = createServer(async (req, res) => {
     else if (stage === 'embodiments') text = '控制器接收传感器信号并调整阀门。【待补充：阈值和实施条件】尚未开展性能实验。'
     else if (stage === 'abstract') text = '本发明公开一种压力控制方法，通过压力传感器采集管道压力，由控制器根据压力反馈调整阀门开度，用于管道压力调节。'
     else if (stage === 'clarify') text = JSON.stringify({questions:[]})
-    else if (stage === 'review'||stage === 'verifyConsistency') text = JSON.stringify({summary:'具体阈值和实测效果待补充；文献公开日期、权属和创造性待核验。',issues:[],corrections:{}})
+    else if (stage === 'review'||stage === 'verifyConsistency') text = JSON.stringify({sourceFindings:[],summary:'具体阈值和实测效果待补充；文献公开日期、权属和创造性待核验。',issues:[],corrections:{}})
     else if (stage === 'research') text = '联网初检未完成；请检索压力反馈控制、阀门调节及相关分类号。'
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     if (stage === 'background' && holdBackground) {

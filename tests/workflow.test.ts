@@ -26,7 +26,7 @@ async function fixture(failStage = '', malformed = false) {
     else if (prompt.includes('[STAGE:claims]')) text = '1. 一种压力控制方法，其特征在于，采集压力并调整阀门开度。'
     else if (prompt.includes('[STAGE:clarify]')) text = JSON.stringify({questions:[]})
     else if (prompt.includes('[STAGE:specification]')) text = '## 技术领域\n控制技术。\n## 背景技术\n【待补充：查新】\n## 发明内容\n采集压力并调阀。\n## 附图说明\n图1为压力控制流程。\n## 具体实施方式\n传感器采集压力，控制器调整阀门。'
-    else if (prompt.includes('[STAGE:review]')||prompt.includes('[STAGE:verifyConsistency]')) text = JSON.stringify({summary:'实测效果待补充，创造性待检索。',issues:[],corrections:{}})
+    else if (prompt.includes('[STAGE:review]')||prompt.includes('[STAGE:verifyConsistency]')) text = JSON.stringify({sourceFindings:[],summary:'实测效果待补充，创造性待检索。',issues:[],corrections:{}})
     else if (prompt.includes('[STAGE:')) text = '传感器采集压力，控制器根据压力调整阀门开度。【待补充：具体阈值及实验效果】'
     return { text, inputTokens: 20, outputTokens: 30, citations: [] }
   }

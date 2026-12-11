@@ -133,7 +133,7 @@ async function invokeMcp(tool: string, args: Record<string, unknown>) {
     case 'import_documents': return service.importPaths(id, args.filePaths as string[])
     case 'recommend_titles': return service.startTask(id, 'titles', String(args.instructions || ''))
     case 'extract_facts': return service.startTask(id, 'facts')
-    case 'generate_patent': return service.startWorkflow(id, { resume: args.resume === true, search: typeof args.search === 'boolean' ? args.search : undefined, instructions: String(args.instructions || '') })
+    case 'generate_patent': return service.startWorkflow(id, { resume: args.resume === true, search: typeof args.search === 'boolean' ? args.search : undefined, instructions: typeof args.instructions==='string'?args.instructions:undefined })
     case 'get_task': return service.getTask(String(args.taskId))
     case 'cancel_task': await service.cancelTask(String(args.taskId)); return { requested: true }
     case 'check_project': return assessQuality(await service.loadProject(id)).issues

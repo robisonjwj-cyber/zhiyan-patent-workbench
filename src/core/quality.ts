@@ -61,7 +61,7 @@ export function validateStageOutput(stage: string, text: string, project?: Proje
 /** Only reviewable content participates; runtime logs and generated timestamps do not. */
 export function qualityFingerprint(p: Project): string {
   const content = {
-    name: p.name, title: p.title, brief: p.brief, drafts: p.drafts,
+    name: p.name, title: p.title, brief: p.brief, drafts: p.drafts, ...(p.workflow?.instructions?{requirements:p.workflow.instructions}:{}),
     documents: p.documents.map(d => ({ id: d.id, name: d.name, text: d.text, hash: d.hash, included: d.included, role: d.role, pages: d.pages })),
     facts: p.facts, extractionIssues: p.extractionIssues?.map(({ createdAt: _, ...issue }) => issue),
     references: p.references, figures: p.figures.map(f => ({ id: f.id, title: f.title, hash: f.hash, spec: f.spec, abstractFigure: f.abstractFigure })),
@@ -90,6 +90,10 @@ export function assessQuality(p: Project): QualityAssessment {
   // checkProject's legacy figure regex also reads bracketed placeholders as actual citations.
   for (let i = issues.length - 1; i >= 0; i--) if (issues[i].code === 'figure-reference') issues.splice(i, 1)
   issues.push(...stageIssues)
+  if(p.sourceAudit){
+    if(p.sourceAudit.fingerprint!==sourceAuditFingerprint(p))issues.push({code:'source-audit-stale',level:'error',title:'内容变化后需重新核对来源归属',detail:'上次来源核验不再适用于当前正文或资料。请重新复核；仅确认事实不会改变来源判定。',location:'review'})
+    else for(const finding of p.sourceAudit.findings)issues.push({code:'source-audit-inference',level:'error',title:'AI推断尚待确认',detail:finding.statement+'；原文依据：'+(finding.sourceFactIds.join('、')||'未找到直接出处')+'；'+finding.reason,kind:finding.kind,location:finding.kind})
+  }
   const usable = new Set(usableFacts(p).map(fact => fact.id))
   if (p.facts.some(fact => !usable.has(fact.id))) issues.push({ code: 'facts-unusable', level: 'error', title: '存在来源失效的技术事实', detail: '事实必须有有效来源、匹配摘录及受支持的数值；人工确认不能替代来源核验。', location: 'facts' })
   if (p.reviewIssues?.fingerprint === fingerprint) issues.push(...p.reviewIssues.issues)
@@ -103,6 +107,11 @@ export function assessQuality(p: Project): QualityAssessment {
   const confirmed = p.facts.length > 0 && p.facts.every(fact => fact.confirmed && usable.has(fact.id))
   const human = !pending && !errors && confirmed && p.quality?.status === 'human_confirmed' && p.quality.fingerprint === fingerprint && !!p.quality.humanConfirmedAt
   return { status: pending ? 'needs_clarification' : errors ? 'needs_revision' : human ? 'human_confirmed' : 'awaiting_review', fingerprint, checkedAt: new Date().toISOString(), issues, ...(human ? { humanConfirmedAt: p.quality!.humanConfirmedAt } : {}) }
+}
+
+/** Confirming an unchanged fact is review metadata, not a change to its source meaning. */
+export function sourceAuditFingerprint(p:Project):string {
+  return qualityFingerprint({...p,name:'',facts:p.facts.map(f=>({...f,confirmed:false}))})
 }
 
 export function parseClarificationQuestions(raw: string, p: Project): ClarificationQuestion[] {

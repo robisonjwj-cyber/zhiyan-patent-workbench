@@ -23,17 +23,18 @@ export const projectSchema = z.object({
   runs: z.array(z.object({ id: short, task, model: short, createdAt: short, inputTokens: z.number(), outputTokens: z.number() })).max(500),
   researchNotes: text,
   qualityReport: text.optional(),
+  sourceAudit:z.object({fingerprint:short,findings:z.array(z.object({kind:draft,statement:short,sourceFactIds:z.array(short).max(200),reason:short,questionId:short.optional()})).max(50)}).optional(),
   title: z.string().max(160).optional(), titleCandidates: z.array(titleCandidate).max(3).optional(),
-  titleHistory: z.array(z.object({ id: short, candidates: z.array(titleCandidate).max(3), instructions: short, createdAt: short })).max(30).optional(),
+  titleHistory: z.array(z.object({ id: short, candidates: z.array(titleCandidate).max(3), instructions: text, createdAt: short })).max(30).optional(),
   innovation: z.object({ technicalField: short, problem: short, solution: text, contribution: text, effects: z.array(short), steps: z.array(short), missingInfo: z.array(short), sourceIds: z.array(short), documentRoles: z.array(z.object({ sourceId: short, role })).optional() }).optional(),
   extractionIssues: z.array(z.object({ id: short, text, quote: text, sourceId: short, segmentId: short.optional(), reason: short, createdAt: short })).max(2000).optional(),
   quality: z.object({ status: z.enum(['needs_clarification', 'needs_revision', 'awaiting_review', 'human_confirmed']), fingerprint: short, checkedAt: short, issues: z.array(z.object({ code: short, level: z.enum(['error', 'warning', 'info']), title: short, detail: text, kind: draft.optional(), location: short.optional() })).max(1000), humanConfirmedAt: short.optional() }).optional(),
-  clarifications: z.object({ sourceHash: short, questions: z.array(z.object({ id: short, question: short, sourceFactIds: z.array(short).max(200), answer: short.optional(), answeredAt: short.optional(), origin: z.enum(['user', 'mcp']).optional() })).max(10) }).optional(),
-  clarificationHistory: z.array(z.object({ sourceHash: short, questions: z.array(z.object({ id: short, question: short, sourceFactIds: z.array(short).max(200), answer: short.optional(), answeredAt: short.optional(), origin: z.enum(['user', 'mcp']).optional() })).max(10) })).max(20).optional(),
+  clarifications: z.object({ sourceHash: short, questions: z.array(z.object({ id: short, question: short, sourceFactIds: z.array(short).max(200), answer: short.optional(), answeredAt: short.optional(), origin: z.enum(['user', 'mcp']).optional() })).max(50) }).optional(),
+  clarificationHistory: z.array(z.object({ sourceHash: short, questions: z.array(z.object({ id: short, question: short, sourceFactIds: z.array(short).max(200), answer: short.optional(), answeredAt: short.optional(), origin: z.enum(['user', 'mcp']).optional() })).max(50) })).max(20).optional(),
   rejectedOutputs: z.array(z.object({ id: short, stage: short, text, reason: short, createdAt: short })).max(20).optional(),
   reviewIssues: z.object({ fingerprint: short, issues: z.array(z.object({ code: short, level: z.enum(['error', 'warning', 'info']), title: short, detail: text, kind: draft.optional(), location: short.optional() })).max(100) }).optional(),
   draftMode: z.enum(['reviewed', 'automatic']).optional(),
-  workflow: z.object({ job, completedSteps: z.array(short), sourceHash: short, resumeHash: short.optional(), logs: z.array(z.object({ at: short, stage: short, message: short })).max(2000), report: text.optional(), sections: z.record(z.string(), text).optional(), pendingOutput: z.object({ stage: short, text, reason: short }).optional(), searchRequested: z.boolean().optional() }).optional()
+  workflow: z.object({ job, completedSteps: z.array(short), sourceHash: short, resumeHash: short.optional(), logs: z.array(z.object({ at: short, stage: short, message: short })).max(2000), report: text.optional(), sections: z.record(z.string(), text).optional(), pendingOutput: z.object({ stage: short, text, reason: short }).optional(), searchRequested: z.boolean().optional(), instructions: text.optional() }).optional()
 })
 export function validateProject(value: unknown): Project {
   const result = projectSchema.safeParse(value)

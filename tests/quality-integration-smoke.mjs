@@ -34,8 +34,8 @@ const server = createServer(async (req, res) => {
     else if (stage === 'figures') text = '图1为控制器采集压力的流程。'
     else if (stage === 'embodiments') text = '控制器采集压力并调整阀门。'
     else if (stage === 'abstract') text = '本方案公开一种采集压力并调整阀门的控制方法。'
-    else if (stage === 'review') text = JSON.stringify({ summary: '核对实际附图，统一流程名称。', issues: [], corrections: { specification: correctedSpec } })
-    else if (stage === 'verifyConsistency') { assert(prompt.includes(correctedSpec), 'Verification must receive the corrected candidate'); text = JSON.stringify({ summary: '修正后全文与实际附图一致，仍需人工复核。', issues: [], corrections: {} }) }
+    else if (stage === 'review') text = JSON.stringify({ sourceFindings: [], summary: '核对实际附图，统一流程名称。', issues: [], corrections: { specification: correctedSpec } })
+    else if (stage === 'verifyConsistency') { assert(prompt.includes(correctedSpec), 'Verification must receive the corrected candidate'); text = JSON.stringify({ sourceFindings: [], summary: '修正后全文与实际附图一致，仍需人工复核。', issues: [], corrections: {} }) }
     else if (stage !== 'connection') throw Error(`Unexpected stage ${stage}`)
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
     res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`)
@@ -119,9 +119,10 @@ try {
   await abstract.fill((await abstract.inputValue()) + '用于压力调节。')
   await eventually(async () => (await project()).quality.status !== 'human_confirmed', 'abstract edit invalidates confirmation')
   await nav('质量检查').click()
-  assert.equal(await page.locator('.quality-state').innerText(), '待人工复核')
+  assert.equal(await page.locator('.quality-state').innerText(), '需修订')
+  assert((await project()).quality.issues.some(issue => issue.code === 'source-audit-stale'))
   await shot('04-confirmation-invalidated.png')
-  checks.push('Editing actual abstract invalidates human confirmation immediately and in saved project')
+  checks.push('Editing actual abstract invalidates human confirmation and requires renewed source audit')
   await nav('申请文件').click()
   await page.getByRole('button', { name: '说明书', exact: true }).click()
   await page.getByRole('textbox', { name: '说明书编辑器', exact: true }).fill('## 技术领域\n压力控制。')

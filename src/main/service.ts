@@ -14,6 +14,7 @@ import { parseAutomaticFigurePlan, unnumberedFigureTitle } from '../core/figure-
 import { renderFigure } from './figure-renderer'
 import { assessQuality, validateStageOutput, parseClarificationQuestions, qualityFingerprint } from '../core/quality'
 import { parseReviewResult } from '../core/review-result'
+import { validateSourceFindings, recordSourceAudit } from '../core/source-audit'
 import { findUnsupportedEvidenceAtom } from '../core/evidence'
 import { clarificationSignature, currentClarifications } from '../core/clarification'
 
@@ -57,7 +58,7 @@ export class PatentService {
     if (incoming.updatedAt !== previous.updatedAt) throw new Error('项目已被其他调用更新，存在保存冲突。请保留当前编辑后重新加载最新项目')
     const texts = { ...incoming.drafts }; incoming.drafts = previous.drafts; incoming.history = previous.history; incoming.runs = previous.runs; incoming.workflow = previous.workflow; incoming.draftContexts = previous.draftContexts
     incoming.quality = previous.quality; incoming.clarifications = previous.clarifications; incoming.clarificationHistory=previous.clarificationHistory; incoming.reviewIssues = previous.reviewIssues; incoming.rejectedOutputs = previous.rejectedOutputs
-    incoming.qualityReport=previous.qualityReport
+    incoming.qualityReport=previous.qualityReport;incoming.sourceAudit=previous.sourceAudit
     for (const kind of ['claims', 'specification', 'abstract'] as DraftKind[]) if (incoming.drafts[kind] !== texts[kind]) recordDraft(incoming, kind, texts[kind], '编辑前版本')
     this.invalidateClarifications(incoming);incoming.quality = assessQuality(incoming)
     const result = await this.store.save(incoming); if (notify) this.emit(result); return result
@@ -160,8 +161,10 @@ export class PatentService {
       if (options.resume && (!p.workflow?.resumeHash || p.workflow.resumeHash !== resumeHash(p))) throw new Error('正文、标题或事实等内容已修改，旧检查点不能覆盖人工修订，请保留修改后重新自动生成')
       const now = new Date().toISOString(); job = { id: uid(), projectId: id, task, status: 'running', stage: '准备', progress: 0, message: '正在准备任务', startedAt: now, updatedAt: now }
       if (task === 'automatic') {
+        if(options.resume&&options.instructions?.trim()&&options.instructions!==p.workflow?.instructions)throw new Error('续跑须沿用已保存的成稿要求；修改要求请重新自动生成，不能混用旧检查点')
         const old = options.resume ? p.workflow : undefined
-        p.workflow = { job, completedSteps: old?.completedSteps || [], sourceHash: materialHash(p), resumeHash: resumeHash(p), logs: old?.logs || [], report: old?.report, sections: old?.sections || {}, searchRequested: options.search ?? old?.searchRequested, pendingOutput: old?.pendingOutput }
+        p.workflow = { job, completedSteps: old?.completedSteps || [], sourceHash: materialHash(p), resumeHash: resumeHash(p), logs: old?.logs || [], report: old?.report, sections: old?.sections || {}, searchRequested: options.search ?? old?.searchRequested, pendingOutput: old?.pendingOutput, instructions:options.resume ? old?.instructions || '' : options.instructions ?? p.workflow?.instructions ?? '' }
+        p.workflow.resumeHash=resumeHash(p)
         p.draftMode = 'automatic'; await this.save(p)
       }
       await this.persistJob(job)
@@ -183,8 +186,11 @@ export class PatentService {
     const ask = async (stage: string, segments?: SourceSegment[], extra = '', webSearch = false, promptProject = p) => {
       latestOutput = ''; const settings = await this.options.settings.get(); const key = await this.options.settings.key()
       const configured = { ...settings, maxTokens: Math.min(settings.maxTokens, settings.modelMaxOutputTokens || Infinity) }
-      const requirements = extra || (stage === 'extraction' ? '' : options.instructions || '')
-      const prompt = buildWorkflowPrompt(promptProject, stage, segments) + (requirements ? '\n[本次补充要求，遵循证据与阶段输出规则]\n' + requirements : '')
+      const savedRequirements=p.workflow?.instructions||''
+      const taskRequirements=job.task==='automatic'?'':options.instructions||''
+      const requirements=[savedRequirements,taskRequirements!==savedRequirements?taskRequirements:''].filter(Boolean).join('\n')
+      const diagnostics=extra&&extra!==requirements&&extra!==savedRequirements?extra:''
+      const prompt = buildWorkflowPrompt(promptProject, stage, segments) + (requirements ? '\n[已保存的项目成稿要求，所有阶段及续跑均适用；不得改变当前阶段的输出结构]\n' + requirements : '') + (diagnostics?'\n[本阶段校验与修正提示]\n'+diagnostics:'')
       if (prompt.length > 240000) throw new Error('本阶段事实量超过安全上下文范围，请缩小选中资料或拆分项目；已提取内容均已保存')
       const response = await this.model(configured, key, prompt, signal, text => { latestOutput += text; this.options.onProgress?.({ task: job.task, text, stage, progress: job.progress }) }, webSearch)
       latestOutput = response.text
@@ -202,7 +208,7 @@ export class PatentService {
         if(!issues.length)return text
         const reason=issues.map(i=>i.title+'：'+i.detail).join('\n');await rejectOutput(stage,text,reason)
         if(attempt===1)throw new Error('章节校验未通过，原始响应已保留，已有正文未覆盖：'+reason.slice(0,700))
-        text=(await ask(stage,undefined,`${options.instructions||''}\n[仅修正本阶段一次]\n${reason}\n只返回当前阶段的正文，不输出其他文档或解释。保持原有有据技术参数与方案，不替用户决策；不编造缺口。待修正响应：\n${text.slice(0,60000)}`)).text
+        text=(await ask(stage,undefined,`[仅修正本阶段一次]\n${reason}\n只返回当前阶段的正文，不输出其他文档或解释。保持原有有据技术参数与方案，不替用户决策；不编造缺口。待修正响应：\n${text.slice(0,60000)}`)).text
       }
       throw new Error('章节校验失败')
     }
@@ -246,11 +252,23 @@ export class PatentService {
     }
     const structured=async<T>(stage:string,parse:(text:string)=>T,promptProject=p,extra=''):Promise<T>=>{
       let text=(await ask(stage,undefined,extra,false,promptProject)).text
-      for(let i=0;i<2;i++){try{return parse(text)}catch(e:any){await rejectOutput(stage,text,e.message);if(i===1)throw e;text=(await ask(stage,undefined,`${options.instructions||''}\n${extra}\n仅重试一次：${e.message}。严格按本阶段JSON结构返回，不使用Markdown、不返回其他阶段。`,false,promptProject)).text}}
+      for(let i=0;i<2;i++){try{return parse(text)}catch(e:any){await rejectOutput(stage,text,e.message);if(i===1)throw e;text=(await ask(stage,undefined,`${extra}\n仅重试一次：${e.message}。严格按本阶段JSON结构返回，不使用Markdown、不返回其他阶段。`,false,promptProject)).text}}
       throw new Error('结构化结果无效')
     }
+    const observedSourceFindings:ReturnType<typeof validateSourceFindings>=[]
+    const reviewed=(stage:string,promptProject=p,extra='')=>structured(stage,raw=>{
+      const result=parseReviewResult(raw,true)
+      result.sourceFindings=validateSourceFindings(result.sourceFindings,promptProject)
+      const untracked=result.issues.some(issue=>{
+        const sourceRisk=/(推断|推得|引入未确认的技术特征)/.test(issue.detail)||(/(?:没有|缺乏|无|未)[^。\n]{0,12}(?:原文|来源|出处)[^。\n]{0,12}(?:支持|依据|记载)|(?:原文|披露)[^。\n]{0,12}(?:未|没有|无)[^。\n]{0,12}(?:支持|依据|记载)/.test(issue.detail)&&/(表述|特征|断言|确定性|排除|结论|说法)/.test(issue.detail))
+        return issue.level==='warning'&&sourceRisk&&!/已标(?:注|明)[^。\n]{0,40}(?:预期|待验证|推断待核对)/.test(issue.detail)&&!result.sourceFindings!.some(f=>f.kind===issue.kind)
+      })
+      if(untracked)throw new Error('复核指出技术推断但未定位来源：请在sourceFindings逐字列出相关正文和出处，不能只放在warning中视为通过；普通已明确标注的预期研究建议无需阻塞')
+      observedSourceFindings.push(...result.sourceFindings)
+      return result
+    },promptProject,extra)
     const consistency=async()=>{
-      const review=await structured('review',parseReviewResult)
+      const review=await reviewed('review')
       let report=review.summary;let finalIssues=review.issues
       const correctiveIssues:(typeof finalIssues[number]&{rejectedCorrection?:true})[]=[]
       const pool=draftEvidence(p).map(f=>f.text+'\n'+f.quote).join('\n')+'\n'+Object.values(p.drafts).join('\n')
@@ -290,14 +308,14 @@ export class PatentService {
       if(applied){let verified:ReturnType<typeof parseReviewResult>
         const retainCandidate=async(reason:string)=>{for(const kind of ['specification','abstract'] as DraftKind[])if(candidate.drafts[kind]!==p.drafts[kind])await rejectOutput('unverified-consistency-'+kind,candidate.drafts[kind],reason);if(JSON.stringify(candidate.figures)!==JSON.stringify(p.figures))await rejectOutput('unverified-consistency-figures',JSON.stringify(candidate.figures.map(f=>({id:f.id,title:f.title,spec:f.spec}))),reason)}
         for(let attempt=0;;attempt++){
-          try{verified=await structured('verifyConsistency',parseReviewResult,candidate)}catch(error){await retainCandidate('修正后复核未完成，候选保留且未覆盖原稿');throw error}
+          try{verified=await reviewed('verifyConsistency',candidate)}catch(error){await retainCandidate('修正后复核未完成，候选保留且未覆盖原稿');throw error}
           report+='\n\n## 修正后复核'+(attempt+1)+'\n'+verified.summary
           const errors=verified.issues.filter(i=>i.level==='error')
           // Only one extra targeted pass. Technical/claim decisions stay with the user.
           if(attempt>0||!errors.length||errors.some(i=>i.kind==='claims')||correctiveIssues.some(i=>i.level==='error'&&!i.rejectedCorrection))break
           await retainCandidate('首次修正后复核仍有问题：'+errors.map(i=>i.detail).join('；')+'；保留候选并仅定向重修一次')
           await progress('针对一致性问题修正',93,'按剩余问题修正一次，权利要求保持冻结')
-          const repair=await structured('repairConsistency',parseReviewResult,candidate,'[本轮必须逐项解决的剩余问题]\n'+JSON.stringify(verified.issues)+'\n不得只修措辞却保留已指出的规则矛盾；无法依据披露与补充答复消除的技术歧义必须保留error，不能猜测。')
+          const repair=await reviewed('repairConsistency',candidate,'[本轮必须逐项解决的剩余问题]\n'+JSON.stringify(verified.issues)+'\n不得只修措辞却保留已指出的规则矛盾；无法依据披露与补充答复消除的技术歧义必须保留error，不能猜测。')
           report+='\n\n## 定向重修\n'+repair.summary
           for(const issue of repair.issues)if(issue.level==='error'&&issue.kind==='claims')correctiveIssues.push(issue)
           const next=await prepare(repair,candidate)
@@ -317,9 +335,11 @@ export class PatentService {
       }
       finalIssues=[...finalIssues,...correctiveIssues]
       report+='\n\n## 一致性待办\n'+(finalIssues.map(i=>`- [${i.level}] ${i.kind}：${i.detail}`).join('\n')||'本轮自动复核未报告未解决的一致性问题，仍需人工核对。')
+      const sourcePending=recordSourceAudit(p,validateSourceFindings(observedSourceFindings.filter(f=>p.drafts[f.kind].includes(f.statement)),p))
       p.reviewIssues={fingerprint:qualityFingerprint(p),issues:finalIssues.map((issue,i)=>({code:'model-review-'+i,level:issue.level,title:'一致性复核待办',detail:issue.detail,kind:issue.kind,location:issue.kind}))}
       if(!finalIssues.some(i=>i.level==='error'))for(const kind of ['claims','specification','abstract'] as DraftKind[])p.draftContexts[kind]=contextHash(p)
       p.qualityReport=this.reviewReport(p,report);if(p.workflow)p.workflow.report=p.qualityReport
+      if(sourcePending){const error=new Error('存在原文未支持的重要AI推断，已标注正文与来源，请明确答复后继续');Object.assign(error,{awaitingInput:true});throw error}
     }
     try {
       if (job.task === 'automatic') {
@@ -429,14 +449,14 @@ export class PatentService {
         const text = e.partialText || latestOutput
         if (text) p.workflow.pendingOutput = { stage: job.stage, text: text.slice(0, 500000), reason: e.message }
       }
-      if(job.task==='review')p.reviewIssues={fingerprint:qualityFingerprint(p),issues:[{code:'review-failed',level:'error',title:'当前版本复核未完成',detail:e.message}]}
+      if(job.task==='review'&&!e.awaitingInput)p.reviewIssues={fingerprint:qualityFingerprint(p),issues:[{code:'review-failed',level:'error',title:'当前版本复核未完成',detail:e.message}]}
     }
     if (p.workflow && job.task === 'automatic') { p.workflow.job = { ...job }; p.workflow.resumeHash = resumeHash(p) }
     try { await this.save(p); await this.persistJob(job) } catch (e: any) { job.status = 'failed'; job.error = '结果保存失败：' + e.message; await this.persistJob(job).catch(() => {}) }
     return { ...job }
   }
   reviewReport(p: Project, modelReview = '') {
-    return `# 专利初稿待确认清单\n\n${modelReview}\n\n## 程序检查\n${checkProject(p).map(f => `- [${f.level}] ${f.title}：${f.detail}`).join('\n')}\n\n## 附图记录\n${(p.workflow?.logs || []).filter(log => ['附图待核验', '附图未生成', '附图待补充'].includes(log.stage)).map(log => '- ' + log.message).join('\n') || `共${p.figures.length}张实际附图，仍需核对图文关系。`}\n\n## 方案缺口\n${(p.innovation?.missingInfo || []).map(s => '- ' + s).join('\n') || '- 请复核实施条件及证据完整性'}\n\n## 来源与状态\n- 共${p.facts.length}条事实，${p.facts.filter(f => f.confirmed).length}条由用户确认；机器提取结果不等于人工确认。\n- ${p.extractionIssues?.length || 0}项摘录/来源问题仍需核验。\n- 公开文献内容不是新增发明贡献的证明，需独立查新和确认差异。\n\n## 检索记录\n${p.researchNotes || '未完成现有技术检索。'}`
+    return `# 专利初稿待确认清单\n\n${modelReview}\n\n## 程序检查\n${checkProject(p).map(f => `- [${f.level}] ${f.title}：${f.detail}`).join('\n')}\n\n## 附图记录\n${(p.workflow?.logs || []).filter(log => ['附图待核验', '附图未生成', '附图待补充'].includes(log.stage)).map(log => '- ' + log.message).join('\n') || `共${p.figures.length}张实际附图，仍需核对图文关系。`}\n\n## 方案缺口\n${(p.innovation?.missingInfo || []).map(s => '- ' + s).join('\n') || '- 请复核实施条件及证据完整性'}\n\n## 来源归属核验\n${p.sourceAudit?p.sourceAudit.findings.length?p.sourceAudit.findings.map(f=>'- [AI推断待确认] '+f.kind+'：'+f.statement+'；依据事实：'+(f.sourceFactIds.join('、')||'未找到直接出处')+'；'+f.reason).join('\n'):'本次来源核验未标出新的重要推断，仍需人工核对原文。':'尚未进行新版来源归属核验。'}\n\n## 来源与状态\n- 共${p.facts.length}条事实，${p.facts.filter(f => f.confirmed).length}条由用户确认；机器提取结果不等于人工确认。\n- ${p.extractionIssues?.length || 0}项摘录/来源问题仍需核验。\n- 公开文献内容不是新增发明贡献的证明，需独立查新和确认差异。\n\n## 检索记录\n${p.researchNotes || '未完成现有技术检索。'}`
   }
   async exportDraft(p: Project, internal = false): Promise<string> {
     if (!internal) this.idle()

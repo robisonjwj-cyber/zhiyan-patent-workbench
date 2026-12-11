@@ -9,7 +9,7 @@ export function materialHash(p: Project): string {
   return createHash('sha256').update(JSON.stringify({ brief: p.brief, documents: p.documents.filter(d => d.included !== false).map(d => [d.id, d.name, d.text, d.pages, d.role, d.hash]) })).digest('hex')
 }
 export function resumeHash(p: Project): string {
-  return createHash('sha256').update(JSON.stringify({ title: p.title, facts: p.facts, drafts: p.drafts, innovation: p.innovation, figures: p.figures, references: p.references, researchNotes: p.researchNotes })).digest('hex')
+  return createHash('sha256').update(JSON.stringify({ title: p.title, facts: p.facts, drafts: p.drafts, innovation: p.innovation, figures: p.figures, references: p.references, researchNotes: p.researchNotes, ...(p.workflow?.instructions ? {requirements:p.workflow.instructions} : {}) })).digest('hex')
 }
 export function parseAnalysis(raw: string): { titles: TitleCandidate[]; innovation?: InnovationPlan } {
   const clean = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')

@@ -22,7 +22,7 @@ async function fixture(options:{invalidParameter?:boolean;verificationFails?:boo
   const service=new PatentService({store,dataRoot:root,settings:{get:async()=>({baseUrl:'https://test.invalid',model:'fixture',protocol:'chat',maxTokens:64000,hasKey:true}),key:async()=>'fixture'},model:async(_s,_k,prompt)=>{
     const stage=/\[STAGE:([^\]]+)\]/.exec(prompt)![1];stages.push(stage)
     if(stage==='verifyConsistency')expect(prompt).toContain('"target":"sample"')
-    return{text:JSON.stringify({summary:'核对首次与周期等待',issues:stage==='verifyConsistency'&&options.verificationFails?[{kind:'specification',level:'error',detail:'仍有图文矛盾'}]:[],corrections:{},...(stage==='review'?{figureCorrections:[{figureId:p.figures[0].id,spec:fixed}]}:{})}),citations:[],inputTokens:1,outputTokens:1}
+    return{text:JSON.stringify({sourceFindings:[],summary:'核对首次与周期等待',issues:stage==='verifyConsistency'&&options.verificationFails?[{kind:'specification',level:'error',detail:'仍有图文矛盾'}]:[],corrections:{},...(stage==='review'?{figureCorrections:[{figureId:p.figures[0].id,spec:fixed}]}:{})}),citations:[],inputTokens:1,outputTokens:1}
   }})
   await service.runTask(p.id,'review');return{saved:await store.load(p.id),original:p,fixed,stages}
 }

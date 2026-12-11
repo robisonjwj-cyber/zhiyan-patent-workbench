@@ -1,0 +1,19 @@
+{
+  "version": "0.4.3",
+  "date": "2026-12-11",
+  "scope": "Application and portable EXE icon update; GitHub publishing instructions",
+  "executable": "release/Zhiyan-Patent-Workbench-0.4.3-x64.exe",
+  "size": 178600970,
+  "sha256": "c5cd5651462487a736d3f8b4026850cd7e08ea3fd78f0ca28a8ef980db7dc8d6",
+  "typecheck": true,
+  "packageBuild": true,
+  "embeddedExeIconsVerified": true,
+  "iconSizes": [16, 24, 32, 48, 64, 128, 256],
+  "packagedWindowIconVerified": true,
+  "packageAssetsMatched": 30,
+  "portableLaunch": true,
+  "previous042ExecutableUnchanged": true,
+  "paidApiCalls": 0,
+  "githubPublished": false,
+  "licenseDecisionPending": true
+}

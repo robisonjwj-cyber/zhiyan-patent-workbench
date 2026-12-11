@@ -1,6 +1,6 @@
 {
   "name": "zhiyan-patent-workbench",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "private": true,
   "description": "知研 · 本地专利写作工作台",
   "author": "Local Patent Workbench",
@@ -11,6 +11,7 @@
     "dev": "electron-vite dev",
     "start": "electron-vite preview",
     "build": "electron-vite build",
+    "icons": "node scripts/generate-app-icons.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke": "node tests/automation-smoke.mjs",
@@ -61,11 +62,13 @@
       "out/**/*",
       "package.json",
       "resources/patent-skill/**/*",
+      "resources/branding/**/*",
       "resources/third-party/**/*"
     ],
     "win": {
       "target": "portable",
-      "signAndEditExecutable": false
+      "icon": "resources/branding/icon.ico",
+      "signExecutable": false
     },
     "portable": {
       "requestExecutionLevel": "user"

@@ -154,7 +154,7 @@ else {
     await service.initialize()
     mcp = new McpController({ invoke: invokeMcp, dataRoot: root }); await mcp.initialize()
     setupIPC(); Menu.setApplicationMenu(null)
-    window = new BrowserWindow({ width: 1460, height: 960, minWidth: 1120, minHeight: 760, title: '知研 · 专利工作台', backgroundColor: '#f7f8fa', show: false, webPreferences: { preload: join(directory, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
+    window = new BrowserWindow({ width: 1460, height: 960, minWidth: 1120, minHeight: 760, title: '知研 · 专利工作台', icon: join(app.getAppPath(), 'resources/branding/icon.png'), backgroundColor: '#f7f8fa', show: false, webPreferences: { preload: join(directory, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); window.webContents.on('will-navigate', event => event.preventDefault())
     window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
     window.once('ready-to-show', () => window.show())
